@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	tea "charm.land/bubbletea/v2"
+	"github.com/contreras-wk/kubeops/internal/kube"
+	"github.com/contreras-wk/kubeops/internal/tui"
 )
 
 func main() {
@@ -15,18 +16,9 @@ func main() {
 }
 
 func run() error {
-	k, err := New()
+	k, err := kube.New()
 	if err != nil {
 		return err
 	}
-
-	contextos, _, err := k.ListarContextos()
-	if err != nil {
-		return err
-	}
-
-	if _, err := tea.NewProgram(nuevoModelo(k, contextos)).Run(); err != nil {
-		return fmt.Errorf("construir la vista: %w", err)
-	}
-	return nil
+	return tui.Ejecutar(k)
 }

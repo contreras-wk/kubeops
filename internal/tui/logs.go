@@ -1,23 +1,15 @@
-package main
+package tui
 
 import (
-	"bufio"
 	"context"
-	"errors"
-	"fmt"
-	"io"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
-	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"github.com/contreras-wk/kubeops/internal/kube"
 )
 
 const (
-	lineasIniciales = 200  // las que se piden al abrir
-	maxLineas       = 2000 // las que se conservan en memoria
+	maxLineas = 2000 // las que se conservan en memoria
 )
 
 // flujoLogs es una conexión abierta con los logs de un contenedor
@@ -28,7 +20,7 @@ type flujoLogs struct {
 }
 
 // seguirLogs lee los logs en una goroutine y los manda por el canal
-func seguirLogs(k Kube, namespace, pod, contenedor string, anterior bool) *flujoLogs {
+func seguirLogs(k kube.Kube, namespace, pod, contenedor string, anterior bool) *flujoLogs {
 	ctx, cancelar := context.WithCancel(context.Background())
 	f := &flujoLogs{lineas: make(chan string, 100), cancelar: cancelar}
 
@@ -39,53 +31,6 @@ func seguirLogs(k Kube, namespace, pod, contenedor string, anterior bool) *flujo
 	}()
 
 	return f
-}
-
-// SeguirLogs envía cada línea a salida, como "kubectl logs -f"
-func (k *Kube) SeguirLogs(ctx context.Context, namespace, pod, contenedor string, anterior bool, salida chan<- string) error {
-	client, err := k.cliente()
-	if err != nil {
-		return err
-	}
-
-	ultimas := int64(lineasIniciales)
-	flujo, err := client.CoreV1().Pods(namespace).GetLogs(pod, &corev1.PodLogOptions{
-		Container: contenedor,
-		TailLines: &ultimas,
-		// La ejecución anterior ya terminó: no hay nada que seguir
-		Follow:   !anterior,
-		Previous: anterior,
-	}).Stream(ctx)
-	// El API responde BadRequest si el contenedor nunca se ha reiniciado
-	if anterior && apierrors.IsBadRequest(err) {
-		return fmt.Errorf("no hay una ejecución anterior: %w", err)
-	}
-	if err != nil {
-		return fmt.Errorf("abrir logs: %w", err)
-	}
-	defer flujo.Close()
-
-	limpiar := strings.NewReplacer("\r", "", "\n", "", "\t", "    ")
-	lector := bufio.NewReader(flujo)
-
-	for {
-		linea, err := lector.ReadString('\n')
-		if linea != "" {
-			// Se quitan colores y caracteres que desacomodan la pantalla
-			select {
-			case salida <- limpiar.Replace(ansi.Strip(linea)):
-			case <-ctx.Done(): // se cerró la vista
-				return nil
-			}
-		}
-
-		if errors.Is(err, io.EOF) || ctx.Err() != nil {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("leer logs: %w", err)
-		}
-	}
 }
 
 // logsMsg trae las líneas nuevas de un flujo
@@ -105,7 +50,7 @@ func esperarLogs(f *flujoLogs) tea.Cmd {
 
 		// Junta las que ya estén esperando para no redibujar por cada una
 		lineas := []string{linea}
-		for len(lineas) < lineasIniciales {
+		for len(lineas) < kube.LineasIniciales {
 			select {
 			case linea, abierto = <-f.lineas:
 				if !abierto {
@@ -121,7 +66,7 @@ func esperarLogs(f *flujoLogs) tea.Cmd {
 }
 
 // abrirLogs cierra el flujo anterior y abre el del contenedor elegido
-func (m model) abrirLogs(pod Pod) (model, tea.Cmd) {
+func (m model) abrirLogs(pod kube.Pod) (model, tea.Cmd) {
 	if m.flujo != nil {
 		m.flujo.cancelar()
 	}
@@ -146,7 +91,7 @@ func (d detalle) agregarLogs(nuevas []string) detalle {
 }
 
 // cambiarContenedor pasa al siguiente contenedor del pod indicado
-func (d detalle) cambiarContenedor(nombre string) (Pod, bool) {
+func (d detalle) cambiarContenedor(nombre string) (kube.Pod, bool) {
 	pods := d.pods()
 	for i, p := range pods {
 		if p.Nombre != nombre || len(p.Contenedores) < 2 {
@@ -157,5 +102,5 @@ func (d detalle) cambiarContenedor(nombre string) (Pod, bool) {
 		pods[i].Contenedor = p.Contenedores[siguiente]
 		return pods[i], true
 	}
-	return Pod{}, false
+	return kube.Pod{}, false
 }

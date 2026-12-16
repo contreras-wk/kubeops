@@ -1,53 +1,20 @@
-package main
+package tui
 
 import (
 	"context"
-	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"github.com/contreras-wk/kubeops/internal/kube"
 )
-
-// ConfigMap devuelve el contenido de sus archivos como llaves
-func (k *Kube) ConfigMap(ctx context.Context, namespace, nombre string, ancho int) ([]Llave, error) {
-	client, err := k.cliente()
-	if err != nil {
-		return nil, err
-	}
-
-	cm, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, nombre, metav1.GetOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("obtener configmap: %w", err)
-	}
-
-	var llaves []Llave
-
-	// Un map no tiene orden, así que se ordenan las llaves
-	for _, llave := range slices.Sorted(maps.Keys(cm.Data)) {
-		valor := []byte(cm.Data[llave])
-		llaves = append(llaves, Llave{Nombre: llave, Bytes: len(valor), Lineas: lineasSeguras(valor, ancho)})
-	}
-
-	// Los archivos binarios no se pueden mostrar, solo su tamaño
-	for _, llave := range slices.Sorted(maps.Keys(cm.BinaryData)) {
-		tamano := len(cm.BinaryData[llave])
-		aviso := fmt.Sprintf("(binario, %d bytes)", tamano)
-		llaves = append(llaves, Llave{Nombre: llave, Bytes: tamano, Lineas: []string{aviso}})
-	}
-
-	return llaves, nil
-}
 
 // configMsg es el contenido de un configmap
 type configMsg struct {
 	contexto  string
 	namespace string
 	nombre    string
-	llaves    []Llave
+	llaves    []kube.Llave
 	err       error
 }
 
@@ -69,7 +36,7 @@ func (m model) cargarConfigMap(nombre string) tea.Cmd {
 // visorConfig son los datos del configmap abierto
 type visorConfig struct {
 	nombre   string // vacío si no hay ninguno abierto
-	llaves   []Llave
+	llaves   []kube.Llave
 	filtro   filtro
 	inicio   int
 	cargando bool

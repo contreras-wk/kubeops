@@ -24,6 +24,20 @@ Interfaz de terminal para revisar deployments de Kubernetes, hecha en Go con
 go run .
 ```
 
+## Estructura
+
+```
+main.go          arranca la aplicación
+internal/kube    consultas a Kubernetes; no depende de la interfaz de usuario
+internal/tui     pantallas y componentes de Bubble Tea
+```
+
+## Pruebas
+
+```bash
+go test ./...
+```
+
 ## Teclas
 
 Dentro de la app, `?` muestra la ayuda completa.

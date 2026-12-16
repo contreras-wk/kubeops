@@ -1,9 +1,10 @@
-package main
+package tui
 
 import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/contreras-wk/kubeops/internal/kube"
 )
 
 // filtro busca llaves por nombre en los visores de ConfigMap y Secret
@@ -47,8 +48,8 @@ func (f filtro) Update(tecla tea.KeyPressMsg) (filtro, bool) {
 }
 
 // aplicar devuelve las llaves cuyo nombre contiene el texto
-func (f filtro) aplicar(llaves []Llave) []Llave {
-	var resultado []Llave
+func (f filtro) aplicar(llaves []kube.Llave) []kube.Llave {
+	var resultado []kube.Llave
 	for _, l := range llaves {
 		if strings.Contains(strings.ToLower(l.Nombre), strings.ToLower(f.texto)) {
 			resultado = append(resultado, l)

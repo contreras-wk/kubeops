@@ -1,6 +1,8 @@
-package main
+package tui
 
-import "charm.land/lipgloss/v2"
+import (
+	"charm.land/lipgloss/v2"
+)
 
 // Elementos que pueden recibir el foco
 const (

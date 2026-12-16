@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"fmt"
@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/contreras-wk/kubeops/internal/kube"
 )
 
 // pestana es una tab del panel y las secciones que muestra
@@ -29,13 +30,13 @@ var pestanas = []pestana{
 // detalle muestra los recursos del deployment elegido
 type detalle struct {
 	nombre    string // vacío mientras no se elige ninguno
-	secciones []Seccion
+	secciones []kube.Seccion
 	tab       int // pestaña activa
 	inicio    int // primera línea visible
 	cargando  bool
 	err       error
 
-	historia    map[string][]Uso // muestras de consumo por pod
+	historia    map[string][]kube.Uso // muestras de consumo por pod
 	metricasErr error
 
 	pod      int    // fila elegida en la tabla de pods
@@ -43,7 +44,7 @@ type detalle struct {
 	cmCursor int    // configmap resaltado
 	config   visorConfig
 
-	eventos       []Evento
+	eventos       []kube.Evento
 	eventosListos bool // ya llegó la primera respuesta
 	eventosErr    error
 
@@ -63,18 +64,18 @@ type detalle struct {
 }
 
 // podElegido devuelve el pod resaltado, si se está viendo la tabla
-func (d detalle) podElegido() (Pod, bool) {
+func (d detalle) podElegido() (kube.Pod, bool) {
 	if pestanas[d.tab].nombre != "Pods" || d.logsPod != "" {
-		return Pod{}, false
+		return kube.Pod{}, false
 	}
 	pods := d.pods()
 	if d.pod >= len(pods) {
-		return Pod{}, false
+		return kube.Pod{}, false
 	}
 	return pods[d.pod], true
 }
 
-func (d detalle) pods() []Pod {
+func (d detalle) pods() []kube.Pod {
 	for _, s := range d.secciones {
 		if s.Titulo == "Pods" {
 			return s.Pods

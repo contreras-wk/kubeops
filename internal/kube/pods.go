@@ -1,9 +1,6 @@
-package main
+package kube
 
 import (
-	"os/exec"
-
-	tea "charm.land/bubbletea/v2"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -66,21 +63,4 @@ func nuevoPod(p corev1.Pod) Pod {
 		}
 	}
 	return pod
-}
-
-// execMsg llega al cerrar el shell
-type execMsg struct{ err error }
-
-// abrirShell pausa la interfaz y ejecuta kubectl exec en la terminal
-func (m model) abrirShell(pod Pod) tea.Cmd {
-	comando := exec.Command("kubectl",
-		"--context", m.kube.Contexto,
-		"--namespace", m.header.namespace.valor,
-		"exec", "-it", pod.Nombre,
-		"--container", pod.Contenedor,
-		"--", "sh")
-
-	return tea.ExecProcess(comando, func(err error) tea.Msg {
-		return execMsg{err}
-	})
 }

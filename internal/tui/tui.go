@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/contreras-wk/kubeops/internal/kube"
 )
 
 // namespacesMsg es el resultado de consultar los namespaces
@@ -20,7 +21,7 @@ type namespacesMsg struct {
 type deploymentsMsg struct {
 	contexto    string
 	namespace   string
-	deployments []Deployment
+	deployments []kube.Deployment
 	err         error
 }
 
@@ -35,7 +36,7 @@ type resumenMsg struct {
 	contexto  string
 	namespace string
 	nombre    string
-	secciones []Seccion
+	secciones []kube.Seccion
 	err       error
 }
 
@@ -46,7 +47,7 @@ type model struct {
 	completo bool // el panel ocupa toda la pantalla
 	estado   estadoConexion
 
-	kube    *Kube
+	kube    *kube.Kube
 	header  header
 	sidebar sidebar
 	detalle detalle
@@ -59,7 +60,7 @@ type model struct {
 	alto  int
 }
 
-func nuevoModelo(k *Kube, contextos []string) model {
+func nuevoModelo(k *kube.Kube, contextos []string) model {
 	ns := k.NamespaceActual()
 
 	return model{
@@ -453,4 +454,17 @@ func (m model) View() tea.View {
 	v := tea.NewView(pantalla)
 	v.AltScreen = true // usa la pantalla completa y la restaura al salir
 	return v
+}
+
+// Ejecutar arranca la interfaz y regresa cuando el usuario sale
+func Ejecutar(k *kube.Kube) error {
+	contextos, _, err := k.ListarContextos()
+	if err != nil {
+		return err
+	}
+
+	if _, err := tea.NewProgram(nuevoModelo(k, contextos)).Run(); err != nil {
+		return fmt.Errorf("construir la vista: %w", err)
+	}
+	return nil
 }

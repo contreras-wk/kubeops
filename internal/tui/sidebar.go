@@ -1,15 +1,16 @@
-package main
+package tui
 
 import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/contreras-wk/kubeops/internal/kube"
 )
 
 // sidebar muestra la lista de deployments
 type sidebar struct {
-	deployments []Deployment
+	deployments []kube.Deployment
 	cursor      int
 	cargando    bool
 	err         error

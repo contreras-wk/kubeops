@@ -1,67 +1,16 @@
-package main
+package tui
 
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"k8s.io/apimachinery/pkg/api/resource"
+	"github.com/contreras-wk/kubeops/internal/kube"
 )
-
-// Uso es el consumo de un pod en un momento dado
-type Uso struct {
-	CPU     int64 // milicores
-	Memoria int64 // bytes
-}
-
-// respuestaMetricas refleja solo los campos del JSON que se usan
-type respuestaMetricas struct {
-	Items []struct {
-		Metadata struct {
-			Name string `json:"name"`
-		} `json:"metadata"`
-		Containers []struct {
-			Usage map[string]resource.Quantity `json:"usage"`
-		} `json:"containers"`
-	} `json:"items"`
-}
-
-// Metricas devuelve el consumo de los pods, como "kubectl top pods"
-func (k *Kube) Metricas(ctx context.Context, namespace string) (map[string]Uso, error) {
-	client, err := k.cliente()
-	if err != nil {
-		return nil, err
-	}
-
-	datos, err := client.CoreV1().RESTClient().Get().
-		AbsPath("/apis/metrics.k8s.io/v1beta1/namespaces/" + namespace + "/pods").
-		DoRaw(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("leer métricas (¿está metrics-server?): %w", err)
-	}
-
-	var respuesta respuestaMetricas
-	if err := json.Unmarshal(datos, &respuesta); err != nil {
-		return nil, fmt.Errorf("interpretar métricas: %w", err)
-	}
-
-	usos := make(map[string]Uso)
-	for _, pod := range respuesta.Items {
-		var uso Uso
-		for _, c := range pod.Containers {
-			cpu, memoria := c.Usage["cpu"], c.Usage["memory"]
-			uso.CPU += cpu.MilliValue()
-			uso.Memoria += memoria.Value()
-		}
-		usos[pod.Metadata.Name] = uso
-	}
-	return usos, nil
-}
 
 const (
 	intervalo   = 5 * time.Second
@@ -71,7 +20,7 @@ const (
 // metricasMsg es una muestra; ronda identifica el ciclo que la pidió
 type metricasMsg struct {
 	ronda int
-	usos  map[string]Uso
+	usos  map[string]kube.Uso
 	err   error
 }
 
@@ -98,14 +47,14 @@ func esperarTick(ronda int) tea.Cmd {
 }
 
 // agregarMuestra guarda el consumo actual y su historial
-func (d detalle) agregarMuestra(usos map[string]Uso, err error) detalle {
+func (d detalle) agregarMuestra(usos map[string]kube.Uso, err error) detalle {
 	d.metricasErr = err
 	if err != nil {
 		return d
 	}
 
 	if d.historia == nil {
-		d.historia = make(map[string][]Uso)
+		d.historia = make(map[string][]kube.Uso)
 	}
 	for _, p := range d.pods() {
 		if uso, ok := usos[p.Nombre]; ok {
@@ -125,17 +74,17 @@ func (d detalle) top() []string {
 		return []string{"", "Esperando métricas..."}
 	}
 
-	ultimo := func(p Pod) Uso {
+	ultimo := func(p kube.Pod) kube.Uso {
 		h := d.historia[p.Nombre]
 		if len(h) == 0 {
-			return Uso{}
+			return kube.Uso{}
 		}
 		return h[len(h)-1]
 	}
 
 	// Se ordena una copia para no mover las filas de la pestaña Pods
 	pods := slices.Clone(d.pods())
-	slices.SortFunc(pods, func(a, b Pod) int {
+	slices.SortFunc(pods, func(a, b kube.Pod) int {
 		return cmp.Compare(ultimo(b).CPU, ultimo(a).CPU)
 	})
 
