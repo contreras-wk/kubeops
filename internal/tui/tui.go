@@ -82,8 +82,8 @@ func nuevoModelo(k *kube.Kube, contextos []string) model {
 		kube:    k,
 		sidebar: nuevoSidebar(),
 		header: header{
-			contexto:  selector{titulo: "Context", opciones: contextos, valor: k.Contexto},
-			namespace: selector{titulo: "Namespace", opciones: []string{ns}, valor: ns},
+			contexto:  selector{titulo: "[1] Context", opciones: contextos, valor: k.Contexto},
+			namespace: selector{titulo: "[2] Namespace", opciones: []string{ns}, valor: ns},
 		},
 	}
 }
@@ -316,6 +316,13 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		// Con un selector abierto, los números son parte de la búsqueda
+		if !m.header.abierto() {
+			if nuevo, ok := m.irASeccion(msg.String()); ok {
+				return nuevo, nil
+			}
+		}
+
 		switch msg.String() {
 		case "ctrl+c":
 			return m, tea.Quit
@@ -476,7 +483,7 @@ func (m model) View() tea.View {
 		arriba += "\nError: " + m.err.Error()
 	}
 
-	ayuda := "tab: cambiar foco · ←/→: recuadro o pestaña · /: buscar · enter: abrir/elegir · esc: cerrar · f: pantalla completa · r: reintentar · ?: ayuda · ctrl+c: salir"
+	ayuda := "1-7: ir a sección · tab: cambiar foco · ←/→: recuadro o pestaña · /: buscar · enter: abrir/elegir · esc: cerrar · f: pantalla completa · r: reintentar · ?: ayuda · ctrl+c: salir"
 
 	// El sidebar ocupa el alto que sobra (se restan los 2 del borde exterior)
 	altoSidebar := max(m.alto-2-lipgloss.Height(arriba)-lipgloss.Height(ayuda), 6)

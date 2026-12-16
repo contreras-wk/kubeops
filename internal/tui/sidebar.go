@@ -128,7 +128,7 @@ func (s sidebar) Update(tecla tea.KeyPressMsg) sidebar {
 		return s
 	}
 
-	switch t := tecla.String(); t {
+	switch tecla.String() {
 	case "up", "k":
 		return s.mover(-1)
 	case "down", "j":
@@ -137,8 +137,6 @@ func (s sidebar) Update(tecla tea.KeyPressMsg) sidebar {
 		s.activo = (s.activo + len(s.grupos) - 1) % len(s.grupos)
 	case "right":
 		s.activo = (s.activo + 1) % len(s.grupos)
-	case "1", "2", "3", "4":
-		s.activo = int(t[0] - '1')
 	}
 	return s
 }
@@ -199,7 +197,7 @@ func (s sidebar) recuadro(g int, conFoco bool, alto int) string {
 	case grupo.err != nil:
 		cuenta = "error"
 	}
-	lineas := []string{fmt.Sprintf("%ss (%s)", kube.Tipos[g], cuenta)}
+	lineas := []string{fmt.Sprintf("[%d] %ss (%s)", g+3, kube.Tipos[g], cuenta)}
 
 	// Filas disponibles: sin los bordes ni el título
 	filas := max(alto-3, 0)

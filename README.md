@@ -46,6 +46,7 @@ Dentro de la app, `?` muestra la ayuda completa.
 
 | Tecla | Acción |
 |---|---|
+| `1`-`7` | ir a una sección |
 | `tab` | cambiar foco |
 | `enter` | abrir o elegir |
 | `esc` | cerrar o volver |

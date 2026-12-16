@@ -392,7 +392,7 @@ func (d detalle) View(conFoco bool, ancho, alto int) string {
 	}
 
 	visibles := []string{
-		recortar(titulo, util),
+		recortar("[7] "+titulo, util),
 		lipgloss.NewStyle().MaxWidth(util).Render(d.barra() + d.estadoLogs()),
 	}
 	for _, l := range lineas {

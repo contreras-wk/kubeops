@@ -8,7 +8,12 @@ import (
 )
 
 // textoAyuda es la documentación; las comillas invertidas permiten varias líneas
-const textoAyuda = `Generales
+const textoAyuda = `Ir a una sección
+  1 / 2          context / namespace
+  3 a 6          Deployments, StatefulSets, DaemonSets, CronJobs
+  7              panel
+
+Generales
   tab            cambiar foco: context, namespace, cluster, ayuda, lista, panel
   enter          abrir o elegir
   esc            cerrar o volver
@@ -23,7 +28,7 @@ Context y namespace
 
 Lista
   ↑/↓            moverse; al llegar al borde pasa de recuadro
-  ←/→ o 1-4      cambiar de recuadro
+  ←/→            cambiar de recuadro
   enter          abrir
   /              buscar por nombre
   ● ○            verde bien, rojo con fallos, gris inactivo
