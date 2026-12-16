@@ -8,6 +8,7 @@ import (
 const (
 	focoContexto = iota
 	focoNamespace
+	focoCluster
 	focoAyuda
 	focoSidebar
 	focoDetalle
@@ -48,6 +49,8 @@ func (h header) View(foco int) string {
 		" ",
 		h.namespace.View(foco == focoNamespace),
 		" ",
-		botonAyuda(foco == focoAyuda),
+		boton("◉ Cluster", foco == focoCluster),
+		" ",
+		boton("? Ayuda", foco == focoAyuda),
 	)
 }

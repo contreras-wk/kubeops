@@ -8,6 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/contreras-wk/kubeops/internal/kube"
+	"github.com/go-logr/logr"
+	"k8s.io/klog/v2"
 )
 
 // namespacesMsg es el resultado de consultar los namespaces
@@ -50,6 +52,10 @@ type resumenMsg struct {
 }
 
 type model struct {
+	tuneles vistaTuneles
+
+	cluster vistaCluster
+
 	ayuda       bool // se está viendo la documentación
 	ayudaInicio int
 
@@ -260,6 +266,20 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.detalle.secret.err = errorAmigable(msg.err, msg.contexto)
 		}
 
+	case clusterMsg:
+		return m.recibirCluster(msg)
+
+	case clusterTickMsg:
+		if m.cluster.abierta && msg.ronda == m.cluster.ronda {
+			return m, m.cargarCluster()
+		}
+
+	case tunelAbiertoMsg:
+		return m.tunelAbierto(msg)
+
+	case tunelCerradoMsg:
+		return m.tunelCerrado(msg), nil
+
 	case execMsg:
 		m.err = msg.err
 
@@ -277,6 +297,19 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		if m.ayuda {
 			return m.teclaAyuda(msg)
+		}
+		if m.tuneles.dialogo || m.tuneles.lista {
+			return m.teclaTuneles(msg)
+		}
+		if msg.String() == "P" && !m.header.abierto() {
+			m.tuneles.lista, m.detalle.secret.revelada = true, false
+			return m, nil
+		}
+		if m.cluster.abierta {
+			return m.teclaCluster(msg)
+		}
+		if msg.String() == "n" && !m.header.abierto() {
+			return m.abrirCluster()
 		}
 		if msg.String() == "?" && !m.header.abierto() {
 			m.ayuda, m.detalle.secret.revelada = true, false
@@ -366,6 +399,8 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case "l", "p":
 					m.detalle.anterior = msg.String() == "p"
 					return m.abrirLogs(pod)
+				case "t":
+					return m.pedirTunel(pod), nil
 				case "c":
 					m.detalle.cambiarContenedor(pod.Nombre)
 					return m, nil
@@ -388,6 +423,11 @@ func (m model) teclaHeader(tecla tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	var cambio bool
 
 	switch m.foco {
+	case focoCluster:
+		if tecla.String() == "enter" {
+			return m.abrirCluster()
+		}
+
 	case focoAyuda:
 		if tecla.String() == "enter" {
 			m.ayuda = true
@@ -431,7 +471,7 @@ func (m model) anchoPanel() int {
 }
 
 func (m model) View() tea.View {
-	arriba := "KubeOps v1-alfa   " + m.estado.vista() + "\n\n" + m.header.View(m.foco)
+	arriba := "KubeOps v1-alfa   " + m.estado.vista() + m.indicadorTuneles() + "\n\n" + m.header.View(m.foco)
 	if m.err != nil {
 		arriba += "\nError: " + m.err.Error()
 	}
@@ -464,6 +504,12 @@ func (m model) View() tea.View {
 	if m.ayuda {
 		s = m.vistaAyuda()
 	}
+	if m.cluster.abierta {
+		s = m.vistaDelCluster()
+	}
+	if m.tuneles.dialogo || m.tuneles.lista {
+		s = m.vistaDeTuneles()
+	}
 
 	// Contorno de la app: en lipgloss v2, Width y Height incluyen el borde
 	marco := lipgloss.NewStyle().
@@ -487,8 +533,17 @@ func (m model) View() tea.View {
 	return v
 }
 
+// silenciarAvisos evita que client-go escriba encima de la pantalla
+func silenciarAvisos() {
+	// Cambiar la salida no basta: los errores se siguen copiando a stderr.
+	// Por eso se reemplaza el logger completo por uno que descarta todo
+	klog.SetLogger(logr.Discard())
+}
+
 // Ejecutar arranca la interfaz y regresa cuando el usuario sale
 func Ejecutar(k *kube.Kube) error {
+	silenciarAvisos()
+
 	contextos, _, err := k.ListarContextos()
 	if err != nil {
 		return err

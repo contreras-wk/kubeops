@@ -9,12 +9,13 @@ import (
 
 // textoAyuda es la documentación; las comillas invertidas permiten varias líneas
 const textoAyuda = `Generales
-  tab            cambiar foco: context, namespace, ayuda, lista, panel
+  tab            cambiar foco: context, namespace, cluster, ayuda, lista, panel
   enter          abrir o elegir
   esc            cerrar o volver
   f              panel en pantalla completa
   r              reintentar la conexión y recargar
   ?              abrir o cerrar esta ayuda
+  n              ver el cluster y sus nodos
   ctrl+c         salir
 
 Context y namespace
@@ -36,6 +37,8 @@ Pods
   p              logs anteriores al último reinicio
   e              abrir un shell (kubectl exec)
   c              cambiar de contenedor
+  t              abrir un port-forward
+  P              ver y cerrar port-forwards
 
 Logs
   espacio        pausar o reanudar
@@ -50,13 +53,13 @@ Config
   /              filtrar por llave
   v              mostrar u ocultar el valor de un secret`
 
-// botonAyuda dibuja el botón del header
-func botonAyuda(conFoco bool) string {
+// boton dibuja un botón del header
+func boton(texto string, conFoco bool) string {
 	estilo := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
 	if conFoco {
 		estilo = estilo.BorderForeground(lipgloss.Color("62"))
 	}
-	return estilo.Render("? Ayuda")
+	return estilo.Render(texto)
 }
 
 // teclaAyuda maneja las teclas mientras se ve la documentación
