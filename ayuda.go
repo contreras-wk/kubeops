@@ -26,6 +26,7 @@ Panel del deployment
 
 Pods
   l              ver logs
+  p              logs anteriores al último reinicio
   e              abrir un shell (kubectl exec)
   c              cambiar de contenedor
 
@@ -34,6 +35,7 @@ Logs
   ↑/↓, pgup/dn   moverse (pausa)
   w              ajustar líneas largas
   s              guardar en ~/Downloads
+  p              alternar actual / anterior
   c              cambiar de contenedor
 
 Config

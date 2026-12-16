@@ -13,7 +13,7 @@ import (
 )
 
 // DescargarLogs guarda el log completo en ~/Downloads y devuelve la ruta
-func (k *Kube) DescargarLogs(ctx context.Context, namespace, pod, contenedor string) (string, int64, error) {
+func (k *Kube) DescargarLogs(ctx context.Context, namespace, pod, contenedor string, anterior bool) (string, int64, error) {
 	client, err := k.cliente()
 	if err != nil {
 		return "", 0, err
@@ -22,6 +22,7 @@ func (k *Kube) DescargarLogs(ctx context.Context, namespace, pod, contenedor str
 	// Sin TailLines se pide todo lo que el nodo conserva
 	flujo, err := client.CoreV1().Pods(namespace).GetLogs(pod, &corev1.PodLogOptions{
 		Container: contenedor,
+		Previous:  anterior,
 	}).Stream(ctx)
 	if err != nil {
 		return "", 0, fmt.Errorf("abrir logs: %w", err)
@@ -39,6 +40,9 @@ func (k *Kube) DescargarLogs(ctx context.Context, namespace, pod, contenedor str
 
 	// La fecha evita sobrescribir descargas anteriores
 	nombre := fmt.Sprintf("%s_%s_%s.log", pod, contenedor, time.Now().Format("20060102-150405"))
+	if anterior {
+		nombre = "anterior_" + nombre
+	}
 	ruta := filepath.Join(carpeta, nombre)
 
 	// 0600: solo tu usuario puede leerlo, porque un log puede tener datos sensibles
@@ -72,12 +76,13 @@ func (m model) descargarLogs() tea.Cmd {
 	k := *m.kube
 	namespace := m.header.namespace.valor
 	pod, contenedor := m.detalle.logsPod, m.detalle.logsContenedor
+	anterior := m.detalle.anterior
 
 	return func() tea.Msg {
 		ctx, cancelar := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancelar()
 
-		ruta, bytes, err := k.DescargarLogs(ctx, namespace, pod, contenedor)
+		ruta, bytes, err := k.DescargarLogs(ctx, namespace, pod, contenedor, anterior)
 		return descargaMsg{pod: pod, ruta: ruta, bytes: bytes, err: err}
 	}
 }

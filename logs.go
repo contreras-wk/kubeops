@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
 const (
@@ -27,21 +28,21 @@ type flujoLogs struct {
 }
 
 // seguirLogs lee los logs en una goroutine y los manda por el canal
-func seguirLogs(k Kube, namespace, pod, contenedor string) *flujoLogs {
+func seguirLogs(k Kube, namespace, pod, contenedor string, anterior bool) *flujoLogs {
 	ctx, cancelar := context.WithCancel(context.Background())
 	f := &flujoLogs{lineas: make(chan string, 100), cancelar: cancelar}
 
 	go func() {
 		defer close(f.lineas)
 		defer cancelar()
-		f.err = k.SeguirLogs(ctx, namespace, pod, contenedor, f.lineas)
+		f.err = k.SeguirLogs(ctx, namespace, pod, contenedor, anterior, f.lineas)
 	}()
 
 	return f
 }
 
 // SeguirLogs envía cada línea a salida, como "kubectl logs -f"
-func (k *Kube) SeguirLogs(ctx context.Context, namespace, pod, contenedor string, salida chan<- string) error {
+func (k *Kube) SeguirLogs(ctx context.Context, namespace, pod, contenedor string, anterior bool, salida chan<- string) error {
 	client, err := k.cliente()
 	if err != nil {
 		return err
@@ -51,8 +52,14 @@ func (k *Kube) SeguirLogs(ctx context.Context, namespace, pod, contenedor string
 	flujo, err := client.CoreV1().Pods(namespace).GetLogs(pod, &corev1.PodLogOptions{
 		Container: contenedor,
 		TailLines: &ultimas,
-		Follow:    true,
+		// La ejecución anterior ya terminó: no hay nada que seguir
+		Follow:   !anterior,
+		Previous: anterior,
 	}).Stream(ctx)
+	// El API responde BadRequest si el contenedor nunca se ha reiniciado
+	if anterior && apierrors.IsBadRequest(err) {
+		return fmt.Errorf("no hay una ejecución anterior: %w", err)
+	}
 	if err != nil {
 		return fmt.Errorf("abrir logs: %w", err)
 	}
@@ -123,7 +130,7 @@ func (m model) abrirLogs(pod Pod) (model, tea.Cmd) {
 	m.detalle = m.detalle.reanudar()
 	m.detalle.logs, m.detalle.logsErr, m.detalle.logsFin = nil, nil, false
 
-	m.flujo = seguirLogs(*m.kube, m.header.namespace.valor, pod.Nombre, pod.Contenedor)
+	m.flujo = seguirLogs(*m.kube, m.header.namespace.valor, pod.Nombre, pod.Contenedor, m.detalle.anterior)
 	return m, esperarLogs(m.flujo)
 }
 

@@ -21,6 +21,7 @@ var pestanas = []pestana{
 	{nombre: "Diagrama"},
 	{nombre: "Pods", secciones: []string{"Pods"}},
 	{nombre: "Top"},
+	{nombre: "Eventos"},
 	{nombre: "Red", secciones: []string{"Services", "Ingresses"}},
 	{nombre: "Config", secciones: []string{"ConfigMaps", "Secrets", "Volúmenes (PVC)"}},
 }
@@ -41,9 +42,15 @@ type detalle struct {
 	logsPod  string // si no está vacío, se muestran sus logs
 	cmCursor int    // configmap resaltado
 	config   visorConfig
-	secret   visorSecret
+
+	eventos       []Evento
+	eventosListos bool // ya llegó la primera respuesta
+	eventosErr    error
+
+	secret visorSecret
 
 	logsContenedor string
+	anterior       bool   // logs de la ejecución previa al último reinicio
 	aviso          string // resultado de la descarga
 	pausado        bool
 	congelado      []string // copia de los logs al pausar
@@ -207,6 +214,8 @@ func (d detalle) lineas(ancho int) []string {
 		return d.tabla(ancho)
 	case "Config":
 		return d.listaConfig()
+	case "Eventos":
+		return d.listaEventos()
 	case "Top":
 		return d.top()
 	}
@@ -312,7 +321,11 @@ func (d detalle) View(conFoco bool, ancho, alto int) string {
 
 	var lineas []string
 	if d.logsPod != "" {
-		titulo = "Logs: " + d.logsPod + " [" + d.logsContenedor + "]  (espacio: pausa · c: contenedor · w: ajustar · s: guardar · f: pantalla · esc: volver)"
+		origen := "Logs: "
+		if d.anterior {
+			origen = "Logs ANTERIORES: "
+		}
+		titulo = origen + d.logsPod + " [" + d.logsContenedor + "]  (espacio: pausa · c: contenedor · p: anterior/actual · w: ajustar · s: guardar · f: pantalla · esc: volver)"
 
 		if d.aviso != "" {
 			titulo = d.aviso

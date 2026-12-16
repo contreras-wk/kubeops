@@ -170,7 +170,7 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Arranca el ciclo de métricas de este deployment
 			if msg.err == nil {
 				m.ronda++
-				return m, m.cargarMetricas()
+				return m, tea.Batch(m.cargarMetricas(), m.cargarEventos())
 			}
 		}
 
@@ -193,9 +193,19 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, esperarTick(m.ronda)
 		}
 
+	case eventosMsg:
+		if msg.ronda == m.ronda && m.detalle.nombre != "" && !m.detalle.cargando {
+			m.detalle.eventosListos = true
+			m.detalle.eventosErr = errorAmigable(msg.err, m.kube.Contexto)
+			// Si falla un refresco, se conservan los que ya había
+			if msg.err == nil {
+				m.detalle.eventos = msg.eventos
+			}
+		}
+
 	case tickMsg:
 		if msg.ronda == m.ronda && m.detalle.nombre != "" && !m.detalle.cargando {
-			return m, m.cargarMetricas()
+			return m, tea.Batch(m.cargarMetricas(), m.cargarEventos())
 		}
 
 	case descargaMsg:
@@ -305,6 +315,16 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 
+			// Dentro de los logs, "p" alterna entre la ejecución actual y la anterior
+			if m.detalle.logsPod != "" && msg.String() == "p" {
+				for _, pod := range m.detalle.pods() {
+					if pod.Nombre == m.detalle.logsPod {
+						m.detalle.anterior = !m.detalle.anterior
+						return m.abrirLogs(pod)
+					}
+				}
+			}
+
 			if nombre, esSecret, ok := m.detalle.recursoElegido(); ok && msg.String() == "enter" {
 				if esSecret {
 					m.detalle.secret = visorSecret{nombre: nombre, cargando: true}
@@ -315,7 +335,8 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if pod, ok := m.detalle.podElegido(); ok {
 				switch msg.String() {
-				case "l":
+				case "l", "p":
+					m.detalle.anterior = msg.String() == "p"
 					return m.abrirLogs(pod)
 				case "c":
 					m.detalle.cambiarContenedor(pod.Nombre)
