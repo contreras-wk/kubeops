@@ -37,6 +37,12 @@ func (s selector) filtradas() []string {
 	return resultado
 }
 
+// cerrado devuelve una copia sin desplegar
+func (s selector) cerrado() selector {
+	s.abierto = false
+	return s
+}
+
 // Update devuelve el selector actualizado y si cambió el valor
 func (s selector) Update(tecla tea.KeyPressMsg) (selector, bool) {
 	if !s.abierto {

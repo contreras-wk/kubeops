@@ -7,11 +7,20 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
+
+// sinControl elimina retrocesos, campanas y demás caracteres de control
+func sinControl(r rune) rune {
+	if unicode.IsControl(r) {
+		return -1
+	}
+	return r
+}
 
 // LineasIniciales son las líneas anteriores que se piden al abrir los logs
 const LineasIniciales = 200
@@ -48,7 +57,7 @@ func (k *Kube) SeguirLogs(ctx context.Context, namespace, pod, contenedor string
 		if linea != "" {
 			// Se quitan colores y caracteres que desacomodan la pantalla
 			select {
-			case salida <- limpiar.Replace(ansi.Strip(linea)):
+			case salida <- strings.Map(sinControl, limpiar.Replace(ansi.Strip(linea))):
 			case <-ctx.Done(): // se cerró la vista
 				return nil
 			}

@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/contreras-wk/kubeops/internal/kube"
 )
 
@@ -231,7 +232,7 @@ func (s sidebar) recuadro(g int, conFoco bool, alto int) string {
 }
 
 // View apila los recuadros
-func (s sidebar) View(conFoco bool, alto int) string {
+func (s sidebar) View(conFoco bool, altoTotal int) string {
 	var busqueda string
 	switch {
 	case s.filtro.escribiendo:
@@ -241,33 +242,45 @@ func (s sidebar) View(conFoco bool, alto int) string {
 	}
 	if busqueda != "" {
 		busqueda = recortar(busqueda, anchoLista) + "\n"
-		alto--
 	}
 
-	cantidades := make([]int, len(s.grupos))
-	minimo := 0
-	for g := range s.grupos {
-		cantidades[g] = len(s.visibles(g))
-		minimo += 4
-	}
-
-	// Si no caben los cuatro, solo se muestra el activo
-	if alto < minimo {
-		return busqueda + s.recuadro(s.activo, conFoco, max(alto, 4))
-	}
-
+	_, altos := s.distribucion(altoTotal)
 	var cajas []string
-	for g, h := range repartir(cantidades, alto) {
-		cajas = append(cajas, s.recuadro(g, conFoco, h))
+	for i, h := range altos {
+		cajas = append(cajas, s.recuadro(s.recuadroEn(i, altos), conFoco, h))
 	}
 	return busqueda + strings.Join(cajas, "\n")
 }
 
-// recortar acorta un texto para que quepa en una línea
-func recortar(texto string, largo int) string {
-	r := []rune(texto)
-	if len(r) <= largo {
-		return texto
+// distribucion devuelve en qué fila empiezan los recuadros y el alto de cada uno
+func (s sidebar) distribucion(alto int) (primera int, altos []int) {
+	// La línea de búsqueda ocupa la primera fila
+	if s.filtro.escribiendo || s.filtro.texto != "" {
+		primera, alto = 1, alto-1
 	}
-	return string(r[:largo-1]) + "…"
+
+	cantidades := make([]int, len(s.grupos))
+	for g := range s.grupos {
+		cantidades[g] = len(s.visibles(g))
+	}
+
+	// Si no caben los cuatro, solo se muestra el activo
+	if alto < 4*len(s.grupos) {
+		return primera, []int{max(alto, 4)}
+	}
+	return primera, repartir(cantidades, alto)
+}
+
+// recuadroEn traduce una posición dibujada al recuadro que corresponde
+func (s sidebar) recuadroEn(posicion int, altos []int) int {
+	if len(altos) == 1 {
+		return s.activo
+	}
+	return posicion
+}
+
+// recortar acorta un texto para que quepa en una línea. Mide columnas, no
+// caracteres: un emoji o un ideograma ocupan dos
+func recortar(texto string, largo int) string {
+	return ansi.Truncate(texto, largo, "…")
 }

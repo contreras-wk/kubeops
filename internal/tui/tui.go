@@ -52,6 +52,8 @@ type resumenMsg struct {
 }
 
 type model struct {
+	sinRaton bool // para seleccionar texto con la terminal
+
 	tuneles vistaTuneles
 
 	cluster vistaCluster
@@ -142,6 +144,13 @@ func (m model) cargarResumen() tea.Cmd {
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	nuevo, cmd := m.actualizar(msg)
 	m = nuevo.(model)
+
+	// El desplazamiento nunca pasa del final, y así se puede regresar de inmediato.
+	// Se restan bordes, título y pestañas
+	if m.alto > 0 {
+		filas := max(m.altoPanel()-4, 1)
+		m.detalle = m.detalle.limitar(filas, max(m.anchoPanel()-4, 10))
+	}
 
 	// Al salir del panel se vuelve a ocultar el secret
 	if m.foco != focoDetalle {
@@ -283,6 +292,9 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case execMsg:
 		m.err = msg.err
 
+	case tea.MouseClickMsg:
+		return m.clic(msg)
+
 	case tea.KeyPressMsg:
 		// Mientras se escribe un filtro, letras como "r" o "f" son texto
 		if m.foco == focoDetalle && m.detalle.escribiendo() && msg.String() != "ctrl+c" {
@@ -300,6 +312,10 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.tuneles.dialogo || m.tuneles.lista {
 			return m.teclaTuneles(msg)
+		}
+		if msg.String() == "m" && !m.header.abierto() {
+			m.sinRaton = !m.sinRaton
+			return m, nil
 		}
 		if msg.String() == "P" && !m.header.abierto() {
 			m.tuneles.lista, m.detalle.secret.revelada = true, false
@@ -477,16 +493,39 @@ func (m model) anchoPanel() int {
 	return max(m.ancho-anchoLista-5, 30)
 }
 
-func (m model) View() tea.View {
-	arriba := "KubeOps v1-alfa   " + m.estado.vista() + m.indicadorTuneles() + "\n\n" + m.header.View(m.foco)
+// cabecera es todo lo que va encima del cuerpo
+func (m model) cabecera() string {
+	aviso := ""
+	if m.sinRaton {
+		aviso = "   ratón apagado (m)"
+	}
+
+	arriba := "KubeOps v1-alfa   " + m.estado.vista() + m.indicadorTuneles() + aviso + "\n\n" + m.header.View(m.foco)
 	if m.err != nil {
 		arriba += "\nError: " + m.err.Error()
 	}
+	return arriba
+}
 
-	ayuda := "1-7: ir a sección · tab: cambiar foco · ←/→: recuadro o pestaña · /: buscar · enter: abrir/elegir · esc: cerrar · f: pantalla completa · r: reintentar · ?: ayuda · ctrl+c: salir"
+const pieDePagina = "1-7: ir a sección · tab: cambiar foco · ←/→: recuadro o pestaña · /: buscar · enter: abrir/elegir · esc: cerrar · f: pantalla completa · m: ratón · r: reintentar · ?: ayuda · ctrl+c: salir"
 
-	// El sidebar ocupa el alto que sobra (se restan los 2 del borde exterior)
-	altoSidebar := max(m.alto-2-lipgloss.Height(arriba)-lipgloss.Height(ayuda), 6)
+// altoCuerpo es lo que sobra: se restan el marco (2), la cabecera y el pie
+func (m model) altoCuerpo(arriba string) int {
+	return max(m.alto-2-lipgloss.Height(arriba)-lipgloss.Height(pieDePagina), 6)
+}
+
+// altoPanel es el alto del panel, normal o en pantalla completa
+func (m model) altoPanel() int {
+	if m.completo {
+		return max(m.alto-4, 6)
+	}
+	return m.altoCuerpo(m.cabecera())
+}
+
+func (m model) View() tea.View {
+	arriba := m.cabecera()
+	ayuda := pieDePagina
+	altoSidebar := m.altoCuerpo(arriba)
 
 	s := lipgloss.JoinVertical(
 		lipgloss.Left,
@@ -537,6 +576,9 @@ func (m model) View() tea.View {
 
 	v := tea.NewView(pantalla)
 	v.AltScreen = true // usa la pantalla completa y la restaura al salir
+	if !m.sinRaton {
+		v.MouseMode = tea.MouseModeCellMotion // clics; la rueda se ignora
+	}
 	return v
 }
 

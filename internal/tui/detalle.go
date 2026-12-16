@@ -133,6 +133,34 @@ func (d detalle) actualizar(secciones []kube.Seccion) detalle {
 	return d
 }
 
+// limitar evita desplazarse más allá de la última pantalla
+func (d detalle) limitar(filas, ancho int) detalle {
+	tope := func(total, visibles int) int { return max(total-visibles, 0) }
+
+	switch {
+	case d.logsPod != "":
+		total := len(d.logs)
+		if d.pausado {
+			total = len(d.congelado)
+		}
+		d.atras = min(d.atras, tope(total, filas))
+	case d.secret.nombre != "":
+		if d.secret.revelada && d.secret.cursor < len(d.secret.llaves) {
+			visibles := d.secret.filtro.aplicar(d.secret.llaves)
+			if d.secret.cursor < len(visibles) {
+				// Una fila es el nombre de la llave
+				d.secret.inicio = min(d.secret.inicio, tope(len(visibles[d.secret.cursor].Lineas), filas-1))
+			}
+		}
+	case d.config.nombre != "":
+		// Una fila es la del filtro
+		d.config.inicio = min(d.config.inicio, tope(len(d.config.contenido()), filas-1))
+	default:
+		d.inicio = min(d.inicio, tope(len(d.lineas(ancho)), filas))
+	}
+	return d
+}
+
 func (d detalle) Update(tecla tea.KeyPressMsg) detalle {
 	// En la vista de logs las teclas solo desplazan o regresan
 	if d.logsPod != "" {

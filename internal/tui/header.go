@@ -4,6 +4,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// Textos de los botones; el clic usa su ancho
+const (
+	textoBotonCluster = "◉ Cluster"
+	textoBotonAyuda   = "? Ayuda"
+)
+
 // Elementos que pueden recibir el foco
 const (
 	focoContexto = iota
@@ -49,8 +55,8 @@ func (h header) View(foco int) string {
 		" ",
 		h.namespace.View(foco == focoNamespace),
 		" ",
-		boton("◉ Cluster", foco == focoCluster),
+		boton(textoBotonCluster, foco == focoCluster),
 		" ",
-		boton("? Ayuda", foco == focoAyuda),
+		boton(textoBotonAyuda, foco == focoAyuda),
 	)
 }

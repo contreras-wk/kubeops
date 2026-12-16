@@ -13,6 +13,11 @@ const textoAyuda = `Ir a una sección
   3 a 6          Deployments, StatefulSets, DaemonSets, CronJobs
   7              panel
 
+Ratón
+  clic           enfocar una sección
+  clic en logs   pausar; espacio reanuda
+  m              apagarlo para seleccionar texto
+
 Generales
   tab            cambiar foco: context, namespace, cluster, ayuda, lista, panel
   enter          abrir o elegir

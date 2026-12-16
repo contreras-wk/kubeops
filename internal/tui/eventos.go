@@ -46,7 +46,7 @@ func (d detalle) listaEventos() []string {
 	for _, e := range d.eventos {
 		marca := " "
 		if e.Alerta {
-			marca = "⚠"
+			marca = "!"
 		}
 
 		titulo := fmt.Sprintf("%s hace %s  %s  %s", marca, duration.HumanDuration(time.Since(e.Fecha)), e.Motivo, e.Objeto)
