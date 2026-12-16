@@ -1,0 +1,435 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+// namespacesMsg es el resultado de consultar los namespaces
+type namespacesMsg struct {
+	contexto   string
+	namespaces []string
+	err        error
+}
+
+// deploymentsMsg es el resultado de consultar los deployments
+type deploymentsMsg struct {
+	contexto    string
+	namespace   string
+	deployments []Deployment
+	err         error
+}
+
+// Posición del header en la pantalla
+const (
+	headerX = 2 // borde y padding del marco
+	headerY = 3 // borde, título y línea en blanco
+)
+
+// resumenMsg es el resultado de consultar los recursos de un deployment
+type resumenMsg struct {
+	contexto  string
+	namespace string
+	nombre    string
+	secciones []Seccion
+	err       error
+}
+
+type model struct {
+	ayuda       bool // se está viendo la documentación
+	ayudaInicio int
+
+	completo bool // el panel ocupa toda la pantalla
+	estado   estadoConexion
+
+	kube    *Kube
+	header  header
+	sidebar sidebar
+	detalle detalle
+	ronda   int        // ciclo vigente de métricas
+	flujo   *flujoLogs // logs abiertos; nil si no hay
+	foco    int
+	err     error
+
+	ancho int // tamaño de la terminal
+	alto  int
+}
+
+func nuevoModelo(k *Kube, contextos []string) model {
+	ns := k.NamespaceActual()
+
+	return model{
+		kube:    k,
+		sidebar: sidebar{cargando: true},
+		header: header{
+			contexto:  selector{titulo: "Context", opciones: contextos, valor: k.Contexto},
+			namespace: selector{titulo: "Namespace", opciones: []string{ns}, valor: ns},
+		},
+	}
+}
+
+// Init se ejecuta una vez al arrancar
+func (m model) Init() tea.Cmd {
+	// Batch ejecuta varios comandos al mismo tiempo
+	return tea.Batch(m.cargarNamespaces(), m.cargarDeployments())
+}
+
+func (m model) cargarDeployments() tea.Cmd {
+	k := *m.kube
+	namespace := m.header.namespace.valor
+
+	return func() tea.Msg {
+		ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancelar()
+
+		deployments, err := k.ListarDeployments(ctx, namespace)
+		return deploymentsMsg{contexto: k.Contexto, namespace: namespace, deployments: deployments, err: err}
+	}
+}
+
+// cargarNamespaces consulta el cluster sin bloquear la interfaz
+func (m model) cargarNamespaces() tea.Cmd {
+	k := *m.kube // copia: CambiarContexto puede modificar el original
+
+	return func() tea.Msg {
+		ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancelar()
+
+		namespaces, err := k.ListarNamespaces(ctx)
+		return namespacesMsg{contexto: k.Contexto, namespaces: namespaces, err: err}
+	}
+}
+
+func (m model) cargarResumen(nombre string) tea.Cmd {
+	k := *m.kube
+	namespace := m.header.namespace.valor
+
+	return func() tea.Msg {
+		ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancelar()
+
+		secciones, err := k.Resumen(ctx, namespace, nombre)
+		return resumenMsg{contexto: k.Contexto, namespace: namespace, nombre: nombre, secciones: secciones, err: err}
+	}
+}
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	nuevo, cmd := m.actualizar(msg)
+	m = nuevo.(model)
+
+	// Al salir del panel se vuelve a ocultar el secret
+	if m.foco != focoDetalle {
+		m.detalle.secret.revelada = false
+	}
+
+	// Si ya no se ven los logs, se cierra la conexión, sin importar el motivo
+	if m.flujo != nil && m.detalle.logsPod == "" {
+		m.flujo.cancelar()
+		m.flujo = nil
+	}
+	return m, cmd
+}
+
+// actualizar procesa cada mensaje
+func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+
+	// Llega al arrancar y cada vez que se redimensiona la terminal
+	case tea.WindowSizeMsg:
+		m.ancho, m.alto = msg.Width, msg.Height
+
+	case namespacesMsg:
+		// Se ignora si ya se cambió a otro context
+		if msg.contexto != m.kube.Contexto {
+			return m, nil
+		}
+		// Si el cluster respondió, aunque sea con un error, hay conexión
+		m.estado = conectado
+		if esErrorDeRed(msg.err) {
+			m.estado = sinConexion
+		}
+		m.err = errorAmigable(msg.err, msg.contexto)
+		if msg.err == nil {
+			m.header.namespace.opciones = msg.namespaces
+		}
+
+	case deploymentsMsg:
+		// Se ignora si ya cambió el context o el namespace
+		if msg.contexto == m.kube.Contexto && msg.namespace == m.header.namespace.valor {
+			m.sidebar = sidebar{deployments: msg.deployments, err: errorAmigable(msg.err, msg.contexto)}
+		}
+
+	case resumenMsg:
+		// Solo se acepta si sigue siendo el deployment elegido
+		if msg.contexto == m.kube.Contexto && msg.namespace == m.header.namespace.valor && msg.nombre == m.detalle.nombre {
+			m.detalle = detalle{nombre: msg.nombre, secciones: msg.secciones, err: errorAmigable(msg.err, msg.contexto)}
+			// Arranca el ciclo de métricas de este deployment
+			if msg.err == nil {
+				m.ronda++
+				return m, m.cargarMetricas()
+			}
+		}
+
+	case logsMsg:
+		// Se ignoran los flujos que ya se cerraron
+		if msg.flujo != m.flujo || m.flujo == nil {
+			return m, nil
+		}
+		m.detalle = m.detalle.agregarLogs(msg.lineas)
+		if msg.fin {
+			m.detalle.logsFin, m.detalle.logsErr = true, m.flujo.err
+			return m, nil
+		}
+		return m, esperarLogs(m.flujo)
+
+	case metricasMsg:
+		// El ciclo termina si ya no se está viendo ese deployment
+		if msg.ronda == m.ronda && m.detalle.nombre != "" && !m.detalle.cargando {
+			m.detalle = m.detalle.agregarMuestra(msg.usos, msg.err)
+			return m, esperarTick(m.ronda)
+		}
+
+	case tickMsg:
+		if msg.ronda == m.ronda && m.detalle.nombre != "" && !m.detalle.cargando {
+			return m, m.cargarMetricas()
+		}
+
+	case descargaMsg:
+		if msg.pod == m.detalle.logsPod {
+			m.detalle.aviso = fmt.Sprintf("Guardado en %s (%d KB)", msg.ruta, msg.bytes/1024)
+			if msg.err != nil {
+				m.detalle.aviso = "Error: " + msg.err.Error()
+			}
+		}
+
+	case configMsg:
+		// Solo si ese configmap sigue abierto
+		if msg.contexto == m.kube.Contexto && msg.namespace == m.header.namespace.valor && msg.nombre == m.detalle.config.nombre {
+			m.detalle.config.llaves, m.detalle.config.cargando = msg.llaves, false
+			m.detalle.config.err = errorAmigable(msg.err, msg.contexto)
+		}
+
+	case secretMsg:
+		// Solo si ese secret sigue abierto
+		if msg.contexto == m.kube.Contexto && msg.namespace == m.header.namespace.valor && msg.nombre == m.detalle.secret.nombre {
+			m.detalle.secret.llaves, m.detalle.secret.cargando = msg.llaves, false
+			m.detalle.secret.err = errorAmigable(msg.err, msg.contexto)
+		}
+
+	case execMsg:
+		m.err = msg.err
+
+	case tea.KeyPressMsg:
+		// Mientras se escribe un filtro, letras como "q" o "f" son texto
+		if m.foco == focoDetalle && m.detalle.escribiendo() && msg.String() != "ctrl+c" {
+			m.detalle = m.detalle.Update(msg)
+			return m, nil
+		}
+
+		if m.ayuda {
+			return m.teclaAyuda(msg)
+		}
+		if msg.String() == "?" && !m.header.abierto() {
+			m.ayuda, m.detalle.secret.revelada = true, false
+			return m, nil
+		}
+
+		switch msg.String() {
+		case "ctrl+c":
+			return m, tea.Quit
+
+		case "q":
+			// Con un selector abierto, "q" es parte de la búsqueda
+			if !m.header.abierto() {
+				return m, tea.Quit
+			}
+
+		case "r":
+			// Con un selector abierto, "r" es parte de la búsqueda
+			if !m.header.abierto() {
+				return m.reintentar()
+			}
+
+		case "f":
+			if !m.header.abierto() {
+				m.completo = !m.completo
+				if m.completo {
+					m.foco = focoDetalle // es lo único visible
+				}
+				return m, nil
+			}
+
+		case "s":
+			if m.detalle.logsPod != "" && m.foco == focoDetalle {
+				m.detalle.aviso = "Descargando..."
+				return m, m.descargarLogs()
+			}
+
+		case "w":
+			if m.detalle.logsPod != "" && m.foco == focoDetalle {
+				m.detalle.ajustar = !m.detalle.ajustar
+				return m, nil
+			}
+
+		case "tab":
+			// En pantalla completa no hay a dónde mover el foco
+			if m.completo {
+				return m, nil
+			}
+			if !m.header.abierto() {
+				m.foco = (m.foco + 1) % totalFocos
+			}
+			return m, nil
+		}
+
+		switch m.foco {
+		case focoSidebar:
+			if msg.String() == "enter" && m.sidebar.cursor < len(m.sidebar.deployments) {
+				nombre := m.sidebar.deployments[m.sidebar.cursor].Nombre
+				m.detalle = detalle{nombre: nombre, cargando: true}
+				return m, m.cargarResumen(nombre)
+			}
+			m.sidebar = m.sidebar.Update(msg)
+			return m, nil
+
+		case focoDetalle:
+			// Dentro de los logs, "c" reabre con el siguiente contenedor
+			if m.detalle.logsPod != "" && msg.String() == "c" {
+				if pod, ok := m.detalle.cambiarContenedor(m.detalle.logsPod); ok {
+					return m.abrirLogs(pod)
+				}
+				return m, nil
+			}
+
+			if nombre, esSecret, ok := m.detalle.recursoElegido(); ok && msg.String() == "enter" {
+				if esSecret {
+					m.detalle.secret = visorSecret{nombre: nombre, cargando: true}
+					return m, m.cargarSecret(nombre)
+				}
+				m.detalle.config = visorConfig{nombre: nombre, cargando: true}
+				return m, m.cargarConfigMap(nombre)
+			}
+			if pod, ok := m.detalle.podElegido(); ok {
+				switch msg.String() {
+				case "l":
+					return m.abrirLogs(pod)
+				case "c":
+					m.detalle.cambiarContenedor(pod.Nombre)
+					return m, nil
+				case "e":
+					m.err = nil
+					return m, m.abrirShell(pod)
+				}
+			}
+			m.detalle = m.detalle.Update(msg)
+			return m, nil
+		}
+		return m.teclaHeader(msg)
+	}
+
+	return m, nil
+}
+
+// teclaHeader entrega la tecla al selector que tiene el foco
+func (m model) teclaHeader(tecla tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	var cambio bool
+
+	switch m.foco {
+	case focoAyuda:
+		if tecla.String() == "enter" {
+			m.ayuda = true
+		}
+
+	case focoContexto:
+		m.header.contexto, cambio = m.header.contexto.Update(tecla)
+		if !cambio {
+			return m, nil
+		}
+
+		if err := m.kube.CambiarContexto(m.header.contexto.valor); err != nil {
+			m.err = err
+			m.header.contexto.valor = m.kube.Contexto // regresa al anterior
+			return m, nil
+		}
+
+		// El namespace por defecto depende del context
+		m.estado = conectando
+		ns := m.kube.NamespaceActual()
+		m.header.namespace.valor = ns
+		m.header.namespace.opciones = []string{ns}
+		m.err = nil
+		m.sidebar, m.detalle = sidebar{cargando: true}, detalle{}
+		return m, tea.Batch(m.cargarNamespaces(), m.cargarDeployments())
+
+	case focoNamespace:
+		m.header.namespace, cambio = m.header.namespace.Update(tecla)
+		if cambio {
+			m.sidebar, m.detalle = sidebar{cargando: true}, detalle{}
+			return m, m.cargarDeployments()
+		}
+	}
+
+	return m, nil
+}
+
+func (m model) View() tea.View {
+	arriba := "KubeOps v1-alfa   " + m.estado.vista() + "\n\n" + m.header.View(m.foco)
+	if m.err != nil {
+		arriba += "\nError: " + m.err.Error()
+	}
+
+	ayuda := "tab: cambiar foco · ←/→: pestañas · enter: abrir/elegir · esc: cerrar · f: pantalla completa · r: reintentar · ?: ayuda · q: salir"
+
+	// El sidebar ocupa el alto que sobra (se restan los 2 del borde exterior)
+	altoSidebar := max(m.alto-2-lipgloss.Height(arriba)-lipgloss.Height(ayuda), 6)
+
+	s := lipgloss.JoinVertical(
+		lipgloss.Left,
+		arriba,
+		lipgloss.JoinHorizontal(
+			lipgloss.Top,
+			m.sidebar.View(m.foco == focoSidebar, altoSidebar),
+			" ",
+			// 45: marco exterior (4), sidebar (40) y separación (1)
+			m.detalle.View(m.foco == focoDetalle, max(m.ancho-45, 30), altoSidebar),
+		),
+		ayuda,
+	)
+
+	if m.completo {
+		titulo := "KubeOps v1-alfa   " + m.estado.vista()
+		ayuda = "f: salir de pantalla completa · ←/→: pestañas · q: salir"
+		alto := max(m.alto-2-lipgloss.Height(titulo)-lipgloss.Height(ayuda), 6)
+
+		s = lipgloss.JoinVertical(lipgloss.Left, titulo, m.detalle.View(true, max(m.ancho-4, 30), alto), ayuda)
+	}
+
+	if m.ayuda {
+		s = m.vistaAyuda()
+	}
+
+	// Contorno de la app: en lipgloss v2, Width y Height incluyen el borde
+	marco := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		Padding(0, 1).
+		Width(m.ancho).
+		Height(m.alto)
+
+	pantalla := marco.Render(s)
+
+	// La lista desplegada se dibuja en una capa por encima del resto
+	if caja, x, ok := m.header.desplegado(); ok {
+		pantalla = lipgloss.NewCompositor(
+			lipgloss.NewLayer(pantalla),
+			lipgloss.NewLayer(caja).X(headerX+x).Y(headerY).Z(1),
+		).Render()
+	}
+
+	v := tea.NewView(pantalla)
+	v.AltScreen = true // usa la pantalla completa y la restaura al salir
+	return v
+}

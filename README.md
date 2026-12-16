@@ -1,1 +1,39 @@
 # kubeops
+
+Interfaz de terminal para revisar deployments de Kubernetes, hecha en Go con
+[Bubble Tea](https://github.com/charmbracelet/bubbletea).
+
+## Qué hace
+
+- Cambia de context y namespace, con búsqueda.
+- Lista deployments y muestra sus recursos asociados, con un diagrama.
+- Pods: logs en vivo (pausa, ajuste de línea, descarga), shell y consumo de CPU y memoria.
+- ConfigMaps y Secrets, con filtro por llave. Los valores de los secrets aparecen ocultos.
+
+## Requisitos
+
+- Go 1.26.5 o superior.
+- Un kubeconfig (`KUBECONFIG` o `~/.kube/config`).
+- `kubectl`, para abrir un shell en un pod.
+- `metrics-server` en el cluster, para la pestaña Top.
+
+## Ejecutar
+
+```bash
+go run .
+```
+
+## Teclas
+
+Dentro de la app, `?` muestra la ayuda completa.
+
+| Tecla | Acción |
+|---|---|
+| `tab` | cambiar foco |
+| `enter` | abrir o elegir |
+| `esc` | cerrar o volver |
+| `←/→` | cambiar de pestaña |
+| `f` | panel en pantalla completa |
+| `r` | reintentar la conexión |
+| `?` | ayuda |
+| `q` | salir |
