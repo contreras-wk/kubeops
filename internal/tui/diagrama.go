@@ -31,9 +31,9 @@ func (d detalle) diagrama() []string {
 		lineas = append(lineas, "    │", "    ▼")
 	}
 
-	raiz := tree.Root("Deployment " + d.nombre)
+	raiz := tree.Root(string(d.tipo) + " " + d.nombre)
 
-	for _, titulo := range []string{"Autoscaler", "Pods", "ConfigMaps", "Secrets", "Volúmenes (PVC)"} {
+	for _, titulo := range []string{"Autoscaler", "Jobs", "Pods", "ConfigMaps", "Secrets", "Volúmenes (PVC)"} {
 		if len(porTitulo[titulo]) == 0 {
 			continue
 		}

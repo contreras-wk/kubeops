@@ -9,18 +9,25 @@ import (
 
 // textoAyuda es la documentación; las comillas invertidas permiten varias líneas
 const textoAyuda = `Generales
-  tab            cambiar foco: context, namespace, ayuda, deployments, panel
+  tab            cambiar foco: context, namespace, ayuda, lista, panel
   enter          abrir o elegir
   esc            cerrar o volver
   f              panel en pantalla completa
   r              reintentar la conexión y recargar
   ?              abrir o cerrar esta ayuda
-  q / ctrl+c     salir
+  ctrl+c         salir
 
 Context y namespace
   enter          desplegar la lista; escribe para buscar
 
-Panel del deployment
+Lista
+  ↑/↓            moverse; al llegar al borde pasa de recuadro
+  ←/→ o 1-4      cambiar de recuadro
+  enter          abrir
+  /              buscar por nombre
+  ● ○            verde bien, rojo con fallos, gris inactivo
+
+Panel
   ←/→            cambiar de pestaña
   ↑/↓            desplazar o elegir
 
@@ -55,7 +62,7 @@ func botonAyuda(conFoco bool) string {
 // teclaAyuda maneja las teclas mientras se ve la documentación
 func (m model) teclaAyuda(tecla tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch tecla.String() {
-	case "q", "ctrl+c":
+	case "ctrl+c":
 		return m, tea.Quit
 	case "esc", "?", "enter":
 		m.ayuda, m.ayudaInicio = false, 0

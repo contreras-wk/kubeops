@@ -18,7 +18,7 @@ type pestana struct {
 }
 
 var pestanas = []pestana{
-	{nombre: "Resumen", secciones: []string{"General", "Autoscaler"}},
+	{nombre: "Resumen", secciones: []string{"General", "Jobs", "Autoscaler"}},
 	{nombre: "Diagrama"},
 	{nombre: "Pods", secciones: []string{"Pods"}},
 	{nombre: "Top"},
@@ -27,8 +27,9 @@ var pestanas = []pestana{
 	{nombre: "Config", secciones: []string{"ConfigMaps", "Secrets", "Volúmenes (PVC)"}},
 }
 
-// detalle muestra los recursos del deployment elegido
+// detalle muestra los recursos de la carga elegida
 type detalle struct {
+	tipo      kube.Tipo
 	nombre    string // vacío mientras no se elige ninguno
 	secciones []kube.Seccion
 	tab       int // pestaña activa
@@ -101,6 +102,34 @@ func (d detalle) reanudar() detalle {
 func (d detalle) subir(filas int) detalle {
 	d = d.pausar()
 	d.atras = min(d.atras+filas, max(len(d.congelado)-1, 0))
+	return d
+}
+
+// actualizar cambia los datos sin perder lo que el usuario había elegido
+func (d detalle) actualizar(secciones []kube.Seccion) detalle {
+	var elegido string
+	contenedores := make(map[string]string)
+	for i, p := range d.pods() {
+		contenedores[p.Nombre] = p.Contenedor
+		if i == d.pod {
+			elegido = p.Nombre
+		}
+	}
+
+	d.secciones = secciones
+
+	// Los pods pueden cambiar de posición, así que se buscan por nombre
+	pods := d.pods()
+	d.pod = min(d.pod, max(len(pods)-1, 0))
+	for i, p := range pods {
+		if c, ok := contenedores[p.Nombre]; ok {
+			pods[i].Contenedor = c
+		}
+		if p.Nombre == elegido {
+			d.pod = i
+		}
+	}
+	d.cmCursor = min(d.cmCursor, max(d.elegibles()-1, 0))
 	return d
 }
 
@@ -201,7 +230,7 @@ func (d detalle) tabla(ancho int) []string {
 func (d detalle) lineas(ancho int) []string {
 	switch {
 	case d.nombre == "":
-		return []string{"", "Selecciona un deployment y presiona enter"}
+		return []string{"", "Selecciona un elemento de la lista y presiona enter"}
 	case d.cargando:
 		return []string{"", "Cargando..."}
 	case d.err != nil:

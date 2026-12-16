@@ -17,12 +17,20 @@ type namespacesMsg struct {
 	err        error
 }
 
-// deploymentsMsg es el resultado de consultar los deployments
-type deploymentsMsg struct {
-	contexto    string
-	namespace   string
-	deployments []kube.Deployment
-	err         error
+// cargasMsg es la lista de un tipo de carga de trabajo
+type cargasMsg struct {
+	contexto  string
+	namespace string
+	tipo      kube.Tipo
+	items     []kube.Item
+	err       error
+}
+
+// listaMsg avisa que toca refrescar la lista lateral
+type listaMsg struct{}
+
+func esperarLista() tea.Cmd {
+	return tea.Tick(10*time.Second, func(time.Time) tea.Msg { return listaMsg{} })
 }
 
 // Posición del header en la pantalla
@@ -31,10 +39,11 @@ const (
 	headerY = 3 // borde, título y línea en blanco
 )
 
-// resumenMsg es el resultado de consultar los recursos de un deployment
+// resumenMsg son los recursos de una carga de trabajo
 type resumenMsg struct {
 	contexto  string
 	namespace string
+	tipo      kube.Tipo
 	nombre    string
 	secciones []kube.Seccion
 	err       error
@@ -65,7 +74,7 @@ func nuevoModelo(k *kube.Kube, contextos []string) model {
 
 	return model{
 		kube:    k,
-		sidebar: sidebar{cargando: true},
+		sidebar: nuevoSidebar(),
 		header: header{
 			contexto:  selector{titulo: "Context", opciones: contextos, valor: k.Contexto},
 			namespace: selector{titulo: "Namespace", opciones: []string{ns}, valor: ns},
@@ -76,20 +85,25 @@ func nuevoModelo(k *kube.Kube, contextos []string) model {
 // Init se ejecuta una vez al arrancar
 func (m model) Init() tea.Cmd {
 	// Batch ejecuta varios comandos al mismo tiempo
-	return tea.Batch(m.cargarNamespaces(), m.cargarDeployments())
+	return tea.Batch(m.cargarNamespaces(), m.cargarCargas(), esperarLista())
 }
 
-func (m model) cargarDeployments() tea.Cmd {
+// cargarCargas consulta los cuatro tipos a la vez; cada uno llega por separado
+func (m model) cargarCargas() tea.Cmd {
 	k := *m.kube
 	namespace := m.header.namespace.valor
 
-	return func() tea.Msg {
-		ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancelar()
+	var comandos []tea.Cmd
+	for _, tipo := range kube.Tipos {
+		comandos = append(comandos, func() tea.Msg {
+			ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancelar()
 
-		deployments, err := k.ListarDeployments(ctx, namespace)
-		return deploymentsMsg{contexto: k.Contexto, namespace: namespace, deployments: deployments, err: err}
+			items, err := k.ListarCargas(ctx, namespace, tipo)
+			return cargasMsg{contexto: k.Contexto, namespace: namespace, tipo: tipo, items: items, err: err}
+		})
 	}
+	return tea.Batch(comandos...)
 }
 
 // cargarNamespaces consulta el cluster sin bloquear la interfaz
@@ -105,16 +119,17 @@ func (m model) cargarNamespaces() tea.Cmd {
 	}
 }
 
-func (m model) cargarResumen(nombre string) tea.Cmd {
+// cargarResumen consulta la carga que está en el panel
+func (m model) cargarResumen() tea.Cmd {
 	k := *m.kube
-	namespace := m.header.namespace.valor
+	namespace, tipo, nombre := m.header.namespace.valor, m.detalle.tipo, m.detalle.nombre
 
 	return func() tea.Msg {
 		ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancelar()
 
-		secciones, err := k.Resumen(ctx, namespace, nombre)
-		return resumenMsg{contexto: k.Contexto, namespace: namespace, nombre: nombre, secciones: secciones, err: err}
+		secciones, err := k.Resumen(ctx, namespace, tipo, nombre)
+		return resumenMsg{contexto: k.Contexto, namespace: namespace, tipo: tipo, nombre: nombre, secciones: secciones, err: err}
 	}
 }
 
@@ -158,21 +173,35 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.header.namespace.opciones = msg.namespaces
 		}
 
-	case deploymentsMsg:
+	case cargasMsg:
 		// Se ignora si ya cambió el context o el namespace
 		if msg.contexto == m.kube.Contexto && msg.namespace == m.header.namespace.valor {
-			m.sidebar = sidebar{deployments: msg.deployments, err: errorAmigable(msg.err, msg.contexto)}
+			m.sidebar = m.sidebar.conItems(msg.tipo, msg.items, errorAmigable(msg.err, msg.contexto))
 		}
 
+	case listaMsg:
+		return m, tea.Batch(m.cargarCargas(), esperarLista())
+
 	case resumenMsg:
-		// Solo se acepta si sigue siendo el deployment elegido
-		if msg.contexto == m.kube.Contexto && msg.namespace == m.header.namespace.valor && msg.nombre == m.detalle.nombre {
-			m.detalle = detalle{nombre: msg.nombre, secciones: msg.secciones, err: errorAmigable(msg.err, msg.contexto)}
-			// Arranca el ciclo de métricas de este deployment
-			if msg.err == nil {
-				m.ronda++
-				return m, tea.Batch(m.cargarMetricas(), m.cargarEventos())
+		// Solo se acepta si sigue siendo la carga elegida
+		if msg.contexto != m.kube.Contexto || msg.namespace != m.header.namespace.valor ||
+			msg.tipo != m.detalle.tipo || msg.nombre != m.detalle.nombre {
+			return m, nil
+		}
+
+		// Un refresco solo cambia los datos; la vista se queda como está
+		if !m.detalle.cargando {
+			if msg.err == nil && m.detalle.err == nil {
+				m.detalle = m.detalle.actualizar(msg.secciones)
 			}
+			return m, nil
+		}
+
+		m.detalle = detalle{tipo: msg.tipo, nombre: msg.nombre, secciones: msg.secciones, err: errorAmigable(msg.err, msg.contexto)}
+		// Arranca el ciclo de refresco
+		if msg.err == nil {
+			m.ronda++
+			return m, tea.Batch(m.cargarMetricas(), m.cargarEventos())
 		}
 
 	case logsMsg:
@@ -188,7 +217,7 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, esperarLogs(m.flujo)
 
 	case metricasMsg:
-		// El ciclo termina si ya no se está viendo ese deployment
+		// El ciclo termina si ya no se está viendo esa carga
 		if msg.ronda == m.ronda && m.detalle.nombre != "" && !m.detalle.cargando {
 			m.detalle = m.detalle.agregarMuestra(msg.usos, msg.err)
 			return m, esperarTick(m.ronda)
@@ -206,7 +235,7 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tickMsg:
 		if msg.ronda == m.ronda && m.detalle.nombre != "" && !m.detalle.cargando {
-			return m, tea.Batch(m.cargarMetricas(), m.cargarEventos())
+			return m, tea.Batch(m.cargarResumen(), m.cargarMetricas(), m.cargarEventos())
 		}
 
 	case descargaMsg:
@@ -235,9 +264,14 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.err = msg.err
 
 	case tea.KeyPressMsg:
-		// Mientras se escribe un filtro, letras como "q" o "f" son texto
+		// Mientras se escribe un filtro, letras como "r" o "f" son texto
 		if m.foco == focoDetalle && m.detalle.escribiendo() && msg.String() != "ctrl+c" {
 			m.detalle = m.detalle.Update(msg)
+			return m, nil
+		}
+
+		if m.foco == focoSidebar && m.sidebar.filtro.escribiendo && msg.String() != "ctrl+c" {
+			m.sidebar = m.sidebar.Update(msg)
 			return m, nil
 		}
 
@@ -252,12 +286,6 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "ctrl+c":
 			return m, tea.Quit
-
-		case "q":
-			// Con un selector abierto, "q" es parte de la búsqueda
-			if !m.header.abierto() {
-				return m, tea.Quit
-			}
 
 		case "r":
 			// Con un selector abierto, "r" es parte de la búsqueda
@@ -299,10 +327,9 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		switch m.foco {
 		case focoSidebar:
-			if msg.String() == "enter" && m.sidebar.cursor < len(m.sidebar.deployments) {
-				nombre := m.sidebar.deployments[m.sidebar.cursor].Nombre
-				m.detalle = detalle{nombre: nombre, cargando: true}
-				return m, m.cargarResumen(nombre)
+			if tipo, nombre, ok := m.sidebar.elegido(); ok && msg.String() == "enter" {
+				m.detalle = detalle{tipo: tipo, nombre: nombre, cargando: true}
+				return m, m.cargarResumen()
 			}
 			m.sidebar = m.sidebar.Update(msg)
 			return m, nil
@@ -384,18 +411,23 @@ func (m model) teclaHeader(tecla tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.header.namespace.valor = ns
 		m.header.namespace.opciones = []string{ns}
 		m.err = nil
-		m.sidebar, m.detalle = sidebar{cargando: true}, detalle{}
-		return m, tea.Batch(m.cargarNamespaces(), m.cargarDeployments())
+		m.sidebar, m.detalle = m.sidebar.recargar(), detalle{}
+		return m, tea.Batch(m.cargarNamespaces(), m.cargarCargas())
 
 	case focoNamespace:
 		m.header.namespace, cambio = m.header.namespace.Update(tecla)
 		if cambio {
-			m.sidebar, m.detalle = sidebar{cargando: true}, detalle{}
-			return m, m.cargarDeployments()
+			m.sidebar, m.detalle = m.sidebar.recargar(), detalle{}
+			return m, m.cargarCargas()
 		}
 	}
 
 	return m, nil
+}
+
+// anchoPanel es lo que queda: menos el marco exterior (4) y la separación (1)
+func (m model) anchoPanel() int {
+	return max(m.ancho-anchoLista-5, 30)
 }
 
 func (m model) View() tea.View {
@@ -404,7 +436,7 @@ func (m model) View() tea.View {
 		arriba += "\nError: " + m.err.Error()
 	}
 
-	ayuda := "tab: cambiar foco · ←/→: pestañas · enter: abrir/elegir · esc: cerrar · f: pantalla completa · r: reintentar · ?: ayuda · q: salir"
+	ayuda := "tab: cambiar foco · ←/→: recuadro o pestaña · /: buscar · enter: abrir/elegir · esc: cerrar · f: pantalla completa · r: reintentar · ?: ayuda · ctrl+c: salir"
 
 	// El sidebar ocupa el alto que sobra (se restan los 2 del borde exterior)
 	altoSidebar := max(m.alto-2-lipgloss.Height(arriba)-lipgloss.Height(ayuda), 6)
@@ -416,15 +448,14 @@ func (m model) View() tea.View {
 			lipgloss.Top,
 			m.sidebar.View(m.foco == focoSidebar, altoSidebar),
 			" ",
-			// 45: marco exterior (4), sidebar (40) y separación (1)
-			m.detalle.View(m.foco == focoDetalle, max(m.ancho-45, 30), altoSidebar),
+			m.detalle.View(m.foco == focoDetalle, m.anchoPanel(), altoSidebar),
 		),
 		ayuda,
 	)
 
 	if m.completo {
 		titulo := "KubeOps v1-alfa   " + m.estado.vista()
-		ayuda = "f: salir de pantalla completa · ←/→: pestañas · q: salir"
+		ayuda = "f: salir de pantalla completa · ←/→: pestañas · ctrl+c: salir"
 		alto := max(m.alto-2-lipgloss.Height(titulo)-lipgloss.Height(ayuda), 6)
 
 		s = lipgloss.JoinVertical(lipgloss.Left, titulo, m.detalle.View(true, max(m.ancho-4, 30), alto), ayuda)

@@ -22,25 +22,19 @@ type Evento struct {
 	Mensaje []string // ya partido en líneas
 }
 
-// Eventos devuelve los del deployment, sus ReplicaSets y sus pods
-func (k *Kube) Eventos(ctx context.Context, namespace, nombre string, ancho int) ([]Evento, error) {
+// Eventos devuelve los de la carga, sus ReplicaSets o Jobs y sus pods
+func (k *Kube) Eventos(ctx context.Context, namespace string, tipo Tipo, nombre string, ancho int) ([]Evento, error) {
 	client, err := k.cliente()
 	if err != nil {
 		return nil, err
 	}
 
-	d, err := client.AppsV1().Deployments(namespace).Get(ctx, nombre, metav1.GetOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("obtener deployment: %w", err)
-	}
-	selector, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
+	c, err := obtenerCarga(ctx, client, namespace, tipo, nombre)
 	if err != nil {
 		return nil, err
 	}
-
-	replicaSets, err := client.AppsV1().ReplicaSets(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector.String()})
-	if err != nil {
-		return nil, fmt.Errorf("listar replicasets: %w", err)
+	if c.errHijos != nil {
+		return nil, c.errHijos
 	}
 
 	lista, err := client.CoreV1().Events(namespace).List(ctx, metav1.ListOptions{})
@@ -51,14 +45,12 @@ func (k *Kube) Eventos(ctx context.Context, namespace, nombre string, ancho int)
 	var eventos []Evento
 	for _, e := range lista.Items {
 		objeto := e.InvolvedObject
-		propio := objeto.Kind == "Deployment" && objeto.Name == nombre
+		referencia := objeto.Kind + "/" + objeto.Name
+		propio := referencia == string(tipo)+"/"+nombre || slices.Contains(c.hijos, referencia)
 
-		// Los pods se llaman como su ReplicaSet más un sufijo,
-		// así se incluyen también los que ya se borraron
-		for _, rs := range replicaSets.Items {
-			propio = propio ||
-				(objeto.Kind == "ReplicaSet" && objeto.Name == rs.Name) ||
-				(objeto.Kind == "Pod" && strings.HasPrefix(objeto.Name, rs.Name+"-"))
+		// Se compara por nombre para incluir también los pods ya borrados
+		if objeto.Kind == "Pod" {
+			propio = slices.ContainsFunc(c.duenios, func(d string) bool { return esPodDe(objeto.Name, d) })
 		}
 		if !propio {
 			continue

@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/client-go/kubernetes"
 )
 
 // Seccion es un grupo de recursos en la vista resumen
@@ -19,34 +20,31 @@ type Seccion struct {
 	Err    error // cada sección falla por separado, por ejemplo por permisos
 }
 
-// Resumen devuelve los recursos asociados a un deployment
-func (k *Kube) Resumen(ctx context.Context, namespace, nombre string) ([]Seccion, error) {
+// Resumen devuelve los recursos asociados a una carga de trabajo
+func (k *Kube) Resumen(ctx context.Context, namespace string, tipo Tipo, nombre string) ([]Seccion, error) {
 	client, err := k.cliente()
 	if err != nil {
 		return nil, err
 	}
+	return resumen(ctx, client, namespace, tipo, nombre)
+}
 
-	d, err := client.AppsV1().Deployments(namespace).Get(ctx, nombre, metav1.GetOptions{})
+// resumen recibe la interfaz del cliente para poder probarlo sin cluster
+func resumen(ctx context.Context, client kubernetes.Interface, namespace string, tipo Tipo, nombre string) ([]Seccion, error) {
+	c, err := obtenerCarga(ctx, client, namespace, tipo, nombre)
 	if err != nil {
-		return nil, fmt.Errorf("obtener deployment: %w", err)
+		return nil, err
+	}
+	plantilla := c.plantilla
+
+	general := Seccion{Titulo: "General", Lineas: c.general}
+	for _, contenedor := range plantilla.Spec.Containers {
+		general.Lineas = append(general.Lineas, "Imagen: "+contenedor.Image)
 	}
 
-	plantilla := d.Spec.Template
-
-	general := Seccion{Titulo: "General", Lineas: []string{
-		fmt.Sprintf("Réplicas listas: %d de %d", d.Status.ReadyReplicas, d.Status.Replicas),
-	}}
-	for _, c := range plantilla.Spec.Containers {
-		general.Lineas = append(general.Lineas, "Imagen: "+c.Image)
-	}
-
-	// Pods: los que cumplen el selector del deployment
 	pods := Seccion{Titulo: "Pods"}
-	selector, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
-	if err != nil {
-		pods.Err = err
-	} else {
-		lista, err := client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector.String()})
+	if c.selector != "" {
+		lista, err := client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: c.selector})
 		if err != nil {
 			pods.Err = err
 		} else {
@@ -103,14 +101,14 @@ func (k *Kube) Resumen(ctx context.Context, namespace, nombre string) ([]Seccion
 		}
 	}
 
-	// Autoscaler (HPA) que controla este deployment
+	// Autoscaler (HPA) que controla esta carga
 	hpa := Seccion{Titulo: "Autoscaler"}
 	hpas, err := client.AutoscalingV2().HorizontalPodAutoscalers(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		hpa.Err = err
 	} else {
 		for _, h := range hpas.Items {
-			if h.Spec.ScaleTargetRef.Kind != "Deployment" || h.Spec.ScaleTargetRef.Name != nombre {
+			if h.Spec.ScaleTargetRef.Kind != string(tipo) || h.Spec.ScaleTargetRef.Name != nombre {
 				continue
 			}
 			minimo := int32(1) // valor por defecto de Kubernetes
@@ -121,8 +119,13 @@ func (k *Kube) Resumen(ctx context.Context, namespace, nombre string) ([]Seccion
 		}
 	}
 
-	secciones := []Seccion{general, pods, services, ingresses, hpa}
-	return append(secciones, referencias(plantilla.Spec)...), nil
+	secciones := append([]Seccion{general}, c.secciones...)
+	secciones = append(secciones, pods, services, ingresses, hpa)
+
+	refs := referencias(plantilla.Spec)
+	// La última sección son los volúmenes
+	refs[len(refs)-1].Lineas = append(refs[len(refs)-1].Lineas, c.volumenes...)
+	return append(secciones, refs...), nil
 }
 
 // referencias busca ConfigMaps, Secrets y volúmenes que usa el pod

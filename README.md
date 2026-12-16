@@ -6,9 +6,9 @@ Interfaz de terminal para revisar deployments de Kubernetes, hecha en Go con
 ## Qué hace
 
 - Cambia de context y namespace, con búsqueda.
-- Lista deployments y muestra sus recursos asociados, con un diagrama.
+- Lista Deployments, StatefulSets, DaemonSets y CronJobs en recuadros separados, con su estado y búsqueda, y muestra sus recursos asociados, con un diagrama.
 - Pods: logs en vivo y del contenedor anterior (pausa, ajuste de línea, descarga), shell y consumo de CPU y memoria.
-- Eventos del deployment, sus ReplicaSets y pods, con refresco cada 5 segundos.
+- Eventos, pods y métricas con refresco cada 5 segundos.
 - ConfigMaps y Secrets, con filtro por llave. Los valores de los secrets aparecen ocultos.
 
 ## Requisitos
@@ -47,8 +47,9 @@ Dentro de la app, `?` muestra la ayuda completa.
 | `tab` | cambiar foco |
 | `enter` | abrir o elegir |
 | `esc` | cerrar o volver |
-| `←/→` | cambiar de pestaña |
+| `←/→` | cambiar de recuadro (en la lista) o de pestaña (en el panel) |
+| `/` | buscar en la lista |
 | `f` | panel en pantalla completa |
 | `r` | reintentar la conexión |
 | `?` | ayuda |
-| `q` | salir |
+| `ctrl+c` | salir |

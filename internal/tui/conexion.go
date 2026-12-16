@@ -50,14 +50,13 @@ func errorAmigable(err error, contexto string) error {
 // reintentar vuelve a consultar el cluster
 func (m model) reintentar() (model, tea.Cmd) {
 	m.estado, m.err = conectando, nil
-	m.sidebar = sidebar{cargando: true}
-	comandos := []tea.Cmd{m.cargarNamespaces(), m.cargarDeployments()}
+	m.sidebar = m.sidebar.recargar()
+	comandos := []tea.Cmd{m.cargarNamespaces(), m.cargarCargas()}
 
 	// El resumen solo se vuelve a pedir si había fallado
 	if m.detalle.err != nil {
-		nombre := m.detalle.nombre
-		m.detalle = detalle{nombre: nombre, cargando: true}
-		comandos = append(comandos, m.cargarResumen(nombre))
+		m.detalle = detalle{tipo: m.detalle.tipo, nombre: m.detalle.nombre, cargando: true}
+		comandos = append(comandos, m.cargarResumen())
 	}
 
 	return m, tea.Batch(comandos...)

@@ -47,11 +47,16 @@ func (f filtro) Update(tecla tea.KeyPressMsg) (filtro, bool) {
 	return f, true
 }
 
+// coincide ignora mayúsculas; sin texto, todo coincide
+func (f filtro) coincide(nombre string) bool {
+	return strings.Contains(strings.ToLower(nombre), strings.ToLower(f.texto))
+}
+
 // aplicar devuelve las llaves cuyo nombre contiene el texto
 func (f filtro) aplicar(llaves []kube.Llave) []kube.Llave {
 	var resultado []kube.Llave
 	for _, l := range llaves {
-		if strings.Contains(strings.ToLower(l.Nombre), strings.ToLower(f.texto)) {
+		if f.coincide(l.Nombre) {
 			resultado = append(resultado, l)
 		}
 	}

@@ -21,7 +21,7 @@ type secretMsg struct {
 func (m model) cargarSecret(nombre string) tea.Cmd {
 	k := *m.kube
 	namespace := m.header.namespace.valor
-	ancho := max(m.ancho-49, 40)
+	ancho := max(m.anchoPanel()-4, 40)
 
 	return func() tea.Msg {
 		ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)

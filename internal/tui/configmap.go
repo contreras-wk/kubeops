@@ -22,7 +22,7 @@ func (m model) cargarConfigMap(nombre string) tea.Cmd {
 	k := *m.kube
 	namespace := m.header.namespace.valor
 	// Las líneas largas se parten según el ancho actual del panel
-	ancho := max(m.ancho-49, 40)
+	ancho := max(m.anchoPanel()-4, 40)
 
 	return func() tea.Msg {
 		ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)

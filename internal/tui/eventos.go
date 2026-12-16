@@ -19,14 +19,14 @@ type eventosMsg struct {
 
 func (m model) cargarEventos() tea.Cmd {
 	k, ronda := *m.kube, m.ronda
-	namespace, nombre := m.header.namespace.valor, m.detalle.nombre
-	ancho := max(m.ancho-53, 40)
+	namespace, tipo, nombre := m.header.namespace.valor, m.detalle.tipo, m.detalle.nombre
+	ancho := max(m.anchoPanel()-8, 40)
 
 	return func() tea.Msg {
 		ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancelar()
 
-		eventos, err := k.Eventos(ctx, namespace, nombre, ancho)
+		eventos, err := k.Eventos(ctx, namespace, tipo, nombre, ancho)
 		return eventosMsg{ronda: ronda, eventos: eventos, err: err}
 	}
 }

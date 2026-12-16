@@ -96,39 +96,3 @@ func (k *Kube) ListarNamespaces(ctx context.Context) ([]string, error) {
 	}
 	return nombres, nil
 }
-
-// Deployment tiene los datos que muestra el sidebar
-type Deployment struct {
-	Nombre   string
-	Listas   int32
-	Deseadas int32
-}
-
-// ListarDeployments consulta los deployments de un namespace
-func (k *Kube) ListarDeployments(ctx context.Context, namespace string) ([]Deployment, error) {
-	client, err := k.cliente()
-	if err != nil {
-		return nil, err
-	}
-
-	lista, err := client.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("listar deployments: %w", err)
-	}
-
-	deployments := make([]Deployment, 0, len(lista.Items))
-	for _, d := range lista.Items {
-		// Replicas es un puntero: puede venir vacío
-		var deseadas int32
-		if d.Spec.Replicas != nil {
-			deseadas = *d.Spec.Replicas
-		}
-
-		deployments = append(deployments, Deployment{
-			Nombre:   d.Name,
-			Listas:   d.Status.ReadyReplicas,
-			Deseadas: deseadas,
-		})
-	}
-	return deployments, nil
-}
