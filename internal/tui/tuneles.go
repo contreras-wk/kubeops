@@ -199,11 +199,3 @@ func (m model) vistaDeTuneles() string {
 	lineas = append(lineas, "", "d: cerrar túnel · esc: volver (siguen abiertos) · ctrl+c: salir")
 	return strings.Join(lineas, "\n")
 }
-
-// indicadorTuneles recuerda en el título que hay túneles abiertos
-func (m model) indicadorTuneles() string {
-	if len(m.tuneles.activos) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("   ⇄ %d port-forward (P)", len(m.tuneles.activos))
-}

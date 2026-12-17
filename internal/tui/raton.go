@@ -21,7 +21,7 @@ func (z zona) contiene(x, y int) bool {
 func (m model) zonas() []zona {
 	if m.completo {
 		// Solo el panel, debajo del título
-		return []zona{{seccion: focoDetalle, x: headerX, y: 2, ancho: m.ancho - 4, alto: m.alto - 4}}
+		return []zona{{seccion: focoDetalle, x: headerX, y: 1 + lipgloss.Height(m.barraEstado()), ancho: m.ancho - 4, alto: m.altoPanel()}}
 	}
 
 	var zonas []zona

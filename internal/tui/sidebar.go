@@ -142,16 +142,27 @@ func (s sidebar) Update(tecla tea.KeyPressMsg) sidebar {
 	return s
 }
 
+// filaElegida pinta el fondo de toda la fila. Cada tramo lleva el fondo, porque
+// al terminar un color la terminal vuelve a su fondo normal
+func filaElegida(marca string, salud kube.Salud, texto string) string {
+	simbolo, color := simboloSalud(salud)
+	return tramo(marca+" ", "231", colorAcento) + tramo(simbolo, color, colorAcento) + tramo(texto, "231", colorAcento)
+}
+
 // punto es el indicador de estado, con color
 func punto(salud kube.Salud) string {
-	simbolo, color := "●", "42" // verde
+	simbolo, color := simboloSalud(salud)
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(simbolo)
+}
+
+func simboloSalud(salud kube.Salud) (simbolo, color string) {
 	switch salud {
 	case kube.Mal:
-		color = "196" // rojo
+		return "●", "196" // rojo
 	case kube.Inactivo:
-		simbolo, color = "○", "244" // gris
+		return "○", "250" // gris
 	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(simbolo)
+	return "●", "42" // verde
 }
 
 // repartir asigna el alto de cada recuadro según cuántos elementos tiene
@@ -198,7 +209,7 @@ func (s sidebar) recuadro(g int, conFoco bool, alto int) string {
 	case grupo.err != nil:
 		cuenta = "error"
 	}
-	lineas := []string{fmt.Sprintf("[%d] %ss (%s)", g+3, kube.Tipos[g], cuenta)}
+	lineas := []string{tituloSeccion(fmt.Sprintf("[%d] %ss (%s)", g+3, kube.Tipos[g], cuenta), activo)}
 
 	// Filas disponibles: sin los bordes ni el título
 	filas := max(alto-3, 0)
@@ -215,18 +226,18 @@ func (s sidebar) recuadro(g int, conFoco bool, alto int) string {
 		}
 		// 36 columnas: cursor, punto, nombre y la información a la derecha
 		ancho := max(36-5-len([]rune(item.Info)), 8)
-		lineas = append(lineas, fmt.Sprintf("%s %s %-*s %s", marca, punto(item.Salud), ancho, recortar(item.Nombre, ancho), item.Info))
+		nombre := fmt.Sprintf(" %-*s %s", ancho, recortar(item.Nombre, ancho), item.Info)
+
+		if activo && i == grupo.cursor {
+			lineas = append(lineas, filaElegida(marca, item.Salud, nombre))
+			continue
+		}
+		lineas = append(lineas, marca+" "+punto(item.Salud)+nombre)
 	}
 
-	estilo := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		Padding(0, 1).
+	estilo := marcoSeccion(activo).
 		Width(anchoLista).
 		Height(alto)
-
-	if activo {
-		estilo = estilo.BorderForeground(lipgloss.Color("62"))
-	}
 
 	return estilo.Render(strings.Join(lineas, "\n"))
 }

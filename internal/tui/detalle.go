@@ -420,22 +420,16 @@ func (d detalle) View(conFoco bool, ancho, alto int) string {
 	}
 
 	visibles := []string{
-		recortar("[7] "+titulo, util),
+		tituloSeccion(recortar("[7] "+titulo, util), conFoco),
 		lipgloss.NewStyle().MaxWidth(util).Render(d.barra() + d.estadoLogs()),
 	}
 	for _, l := range lineas {
 		visibles = append(visibles, recortar(l, util))
 	}
 
-	estilo := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		Padding(0, 1).
+	estilo := marcoSeccion(conFoco).
 		Width(ancho).
 		Height(alto)
-
-	if conFoco {
-		estilo = estilo.BorderForeground(lipgloss.Color("62"))
-	}
 
 	return estilo.Render(strings.Join(visibles, "\n"))
 }

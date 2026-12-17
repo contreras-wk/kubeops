@@ -7,7 +7,6 @@ import (
 	"net"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // estadoConexion indica si el cluster está respondiendo
@@ -19,18 +18,15 @@ const (
 	sinConexion
 )
 
-// vista devuelve el indicador con su color
-func (e estadoConexion) vista() string {
-	texto, color := "● conectando", "214" // amarillo
-
+// indicador devuelve el texto y su color
+func (e estadoConexion) indicador() (texto, color string) {
 	switch e {
 	case conectado:
-		texto, color = "● conectado", "42" // verde
+		return "● conectado", "42" // verde
 	case sinConexion:
-		texto, color = "● sin conexión", "196" // rojo
+		return "● sin conexión", "196" // rojo
 	}
-
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(texto)
+	return "● conectando", "214" // amarillo
 }
 
 // esErrorDeRed distingue "no llegué al cluster" de "el cluster respondió un error"

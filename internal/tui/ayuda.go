@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // textoAyuda es la documentación; las comillas invertidas permiten varias líneas
@@ -65,10 +64,7 @@ Config
 
 // boton dibuja un botón del header
 func boton(texto string, conFoco bool) string {
-	estilo := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
-	if conFoco {
-		estilo = estilo.BorderForeground(lipgloss.Color("62"))
-	}
+	estilo := marcoSeccion(conFoco)
 	return estilo.Render(texto)
 }
 

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // selector es una lista desplegable reutilizable
@@ -94,7 +93,7 @@ func (s selector) Update(tecla tea.KeyPressMsg) (selector, bool) {
 const maxVisibles = 10
 
 func (s selector) View(conFoco bool) string {
-	texto := s.titulo + ": " + s.valor + " ▾"
+	texto := tituloSeccion(s.titulo, conFoco) + " " + s.valor + " ▾"
 
 	if s.abierto {
 		lista := s.filtradas()
@@ -116,14 +115,8 @@ func (s selector) View(conFoco bool) string {
 		}
 	}
 
-	estilo := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		Padding(0, 1).
+	estilo := marcoSeccion(conFoco).
 		Width(40)
-
-	if conFoco {
-		estilo = estilo.BorderForeground(lipgloss.Color("62"))
-	}
 
 	return estilo.Render(texto)
 }

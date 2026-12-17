@@ -38,7 +38,7 @@ func esperarLista() tea.Cmd {
 // Posición del header en la pantalla
 const (
 	headerX = 2 // borde y padding del marco
-	headerY = 3 // borde, título y línea en blanco
+	headerY = 4 // borde del marco y las tres filas de la barra
 )
 
 // resumenMsg son los recursos de una carga de trabajo
@@ -52,6 +52,8 @@ type resumenMsg struct {
 }
 
 type model struct {
+	actualizado time.Time // última vez que la lista llegó bien
+
 	sinRaton bool // para seleccionar texto con la terminal
 
 	tuneles vistaTuneles
@@ -93,7 +95,7 @@ func nuevoModelo(k *kube.Kube, contextos []string) model {
 // Init se ejecuta una vez al arrancar
 func (m model) Init() tea.Cmd {
 	// Batch ejecuta varios comandos al mismo tiempo
-	return tea.Batch(m.cargarNamespaces(), m.cargarCargas(), esperarLista())
+	return tea.Batch(m.cargarNamespaces(), m.cargarCargas(), esperarLista(), latido())
 }
 
 // cargarCargas consulta los cuatro tipos a la vez; cada uno llega por separado
@@ -192,7 +194,25 @@ func (m model) actualizar(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Se ignora si ya cambió el context o el namespace
 		if msg.contexto == m.kube.Contexto && msg.namespace == m.header.namespace.valor {
 			m.sidebar = m.sidebar.conItems(msg.tipo, msg.items, errorAmigable(msg.err, msg.contexto))
+
+			// Cada refresco sirve también para saber si seguimos conectados
+			if esErrorDeRed(msg.err) {
+				m.estado = sinConexion
+				return m, nil
+			}
+			volvio := m.estado == sinConexion
+			m.estado = conectado
+			if msg.err == nil {
+				m.actualizado = time.Now()
+			}
+			if volvio {
+				// Recupera los namespaces y quita el aviso de error
+				return m, m.cargarNamespaces()
+			}
 		}
+
+	case relojMsg:
+		return m, latido()
 
 	case listaMsg:
 		return m, tea.Batch(m.cargarCargas(), esperarLista())
@@ -475,12 +495,14 @@ func (m model) teclaHeader(tecla tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.header.namespace.opciones = []string{ns}
 		m.err = nil
 		m.sidebar, m.detalle = m.sidebar.recargar(), detalle{}
+		m.actualizado = time.Time{}
 		return m, tea.Batch(m.cargarNamespaces(), m.cargarCargas())
 
 	case focoNamespace:
 		m.header.namespace, cambio = m.header.namespace.Update(tecla)
 		if cambio {
 			m.sidebar, m.detalle = m.sidebar.recargar(), detalle{}
+			m.actualizado = time.Time{}
 			return m, m.cargarCargas()
 		}
 	}
@@ -495,36 +517,58 @@ func (m model) anchoPanel() int {
 
 // cabecera es todo lo que va encima del cuerpo
 func (m model) cabecera() string {
-	aviso := ""
-	if m.sinRaton {
-		aviso = "   ratón apagado (m)"
-	}
-
-	arriba := "KubeOps v1-alfa   " + m.estado.vista() + m.indicadorTuneles() + aviso + "\n\n" + m.header.View(m.foco)
+	arriba := m.barraEstado() + "\n" + m.header.View(m.foco)
 	if m.err != nil {
 		arriba += "\nError: " + m.err.Error()
 	}
 	return arriba
 }
 
-const pieDePagina = "1-7: ir a sección · tab: cambiar foco · ←/→: recuadro o pestaña · /: buscar · enter: abrir/elegir · esc: cerrar · f: pantalla completa · m: ratón · r: reintentar · ?: ayuda · ctrl+c: salir"
+var atajosGenerales = []atajo{
+	{"1-7", "sección"},
+	{"tab", "foco"},
+	{"←/→", "recuadro/pestaña"},
+	{"/", "buscar"},
+	{"enter", "elegir"},
+	{"esc", "cerrar"},
+	{"f", "completa"},
+	{"m", "ratón"},
+	{"r", "reintentar"},
+	{"?", "ayuda"},
+	{"ctrl+c", "salir"},
+}
+
+var atajosCompleta = []atajo{
+	{"f", "salir de pantalla completa"},
+	{"←/→", "pestañas"},
+	{"ctrl+c", "salir"},
+}
+
+// altoPie es el alto del pie de página: siempre una línea
+const altoPie = 1
+
+// pie es la barra de atajos, ajustada al ancho útil dentro del marco
+func (m model) pie(atajos []atajo) string {
+	return barraAtajos(atajos, max(m.ancho-4, 20))
+}
 
 // altoCuerpo es lo que sobra: se restan el marco (2), la cabecera y el pie
 func (m model) altoCuerpo(arriba string) int {
-	return max(m.alto-2-lipgloss.Height(arriba)-lipgloss.Height(pieDePagina), 6)
+	return max(m.alto-2-lipgloss.Height(arriba)-altoPie, 6)
 }
 
 // altoPanel es el alto del panel, normal o en pantalla completa
 func (m model) altoPanel() int {
 	if m.completo {
-		return max(m.alto-4, 6)
+		// Marco (2), barra y pie (1)
+		return max(m.alto-3-lipgloss.Height(m.barraEstado()), 6)
 	}
 	return m.altoCuerpo(m.cabecera())
 }
 
 func (m model) View() tea.View {
 	arriba := m.cabecera()
-	ayuda := pieDePagina
+	ayuda := m.pie(atajosGenerales)
 	altoSidebar := m.altoCuerpo(arriba)
 
 	s := lipgloss.JoinVertical(
@@ -540,8 +584,8 @@ func (m model) View() tea.View {
 	)
 
 	if m.completo {
-		titulo := "KubeOps v1-alfa   " + m.estado.vista()
-		ayuda = "f: salir de pantalla completa · ←/→: pestañas · ctrl+c: salir"
+		titulo := m.barraEstado()
+		ayuda = m.pie(atajosCompleta)
 		alto := max(m.alto-2-lipgloss.Height(titulo)-lipgloss.Height(ayuda), 6)
 
 		s = lipgloss.JoinVertical(lipgloss.Left, titulo, m.detalle.View(true, max(m.ancho-4, 30), alto), ayuda)
