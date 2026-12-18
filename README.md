@@ -43,7 +43,29 @@ eventos, consumo, nodos y port-forward.
 | `metrics-server` en el cluster | la pestaña Top (CPU y memoria) |
 | Terminal con colores y UTF-8 | iTerm2, Terminal.app, Windows Terminal, etc. |
 
-### Opción 1: binario de GitHub Releases (recomendada)
+### Opción 1: script de instalación (macOS y Linux, la más sencilla)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/contreras-wk/kubeops/main/install.sh | bash
+```
+
+Detecta tu sistema y arquitectura, descarga la última versión, la instala en
+`~/.local/bin` (sin `sudo`; con `INSTALL_DIR=<carpeta>` eliges otra) y, en macOS, quita la cuarentena y
+firma el binario localmente para que el sistema no lo bloquee. Para una versión concreta,
+agrega `-s v1.1.0` después de `bash`. Si `~/.local/bin` no está en tu `PATH`, el script te
+dice el comando exacto para agregarlo.
+
+Si el repositorio es privado, `curl` no puede leer el script. Con la CLI de GitHub
+(`gh auth login` una sola vez):
+
+```bash
+gh api repos/contreras-wk/kubeops/contents/install.sh --jq .content | base64 -d | bash
+```
+
+o clona el repositorio y ejecuta `./install.sh`. El script usa `gh` automáticamente si tiene
+sesión.
+
+### Opción 2: binario de GitHub Releases (manual)
 
 Cada versión publica binarios ya compilados en la página de
 [Releases](https://github.com/contreras-wk/kubeops/releases). No hace falta tener Go.
@@ -65,8 +87,8 @@ En macOS o Linux (ejemplo: macOS Apple Silicon, versión 1.1.0):
 curl -LO https://github.com/contreras-wk/kubeops/releases/download/v1.1.0/kubeops_1.1.0_darwin_arm64.tar.gz
 tar -xzf kubeops_1.1.0_darwin_arm64.tar.gz kubeops
 
-# 2. Colócalo en el PATH
-sudo mv kubeops /usr/local/bin/
+# 2. Colócalo en una carpeta del PATH
+mkdir -p ~/.local/bin && mv kubeops ~/.local/bin/
 
 # 3. Ejecútalo
 kubeops
@@ -78,10 +100,11 @@ Si el repositorio es privado, `curl` no podrá descargarlo; usa la CLI de GitHub
 gh release download v1.1.0 --repo contreras-wk/kubeops --pattern '*darwin_arm64*'
 ```
 
-En macOS, si el sistema bloquea el binario por venir de internet:
+En macOS, si el sistema bloquea el binario ("killed" o "no se puede verificar"):
 
 ```bash
-xattr -d com.apple.quarantine /usr/local/bin/kubeops
+xattr -cr ~/.local/bin/kubeops
+codesign --force --sign - ~/.local/bin/kubeops
 ```
 
 En Windows, descomprime el `.zip` y deja `kubeops.exe` en una carpeta que esté en el `PATH`.
@@ -92,7 +115,7 @@ Para verificar la descarga, compárala contra el `checksums.txt` de la misma ver
 shasum -a 256 -c checksums.txt --ignore-missing
 ```
 
-### Opción 2: `go install`
+### Opción 3: `go install`
 
 Para quien ya tiene Go 1.26.5 o superior:
 
@@ -109,7 +132,7 @@ export GOPRIVATE=github.com/contreras-wk/*
 
 Un binario instalado así muestra la versión `dev` en la barra.
 
-### Opción 3: compilar desde el código
+### Opción 4: compilar desde el código
 
 ```bash
 git clone https://github.com/contreras-wk/kubeops.git
@@ -126,7 +149,7 @@ go build -ldflags "-X github.com/contreras-wk/kubeops/internal/tui.version=v1.1.
 ### Actualizar y desinstalar
 
 - **Actualizar:** repite la instalación con la versión nueva; el binario se reemplaza.
-- **Desinstalar:** borra el binario (`sudo rm /usr/local/bin/kubeops`). KubeOps no guarda
+- **Desinstalar:** borra el binario (`rm ~/.local/bin/kubeops`). KubeOps no guarda
   configuración propia; lo único que escribe son las descargas de logs en `~/Downloads`.
 
 ## Primer uso
@@ -210,7 +233,7 @@ Dentro de la app, `?` muestra la ayuda completa.
 | El shell del pod no abre | `kubectl` debe estar en el `PATH`; el contenedor necesita `sh` o `bash`. |
 | Colores o bordes raros | usa una terminal con UTF-8 y 256 colores. |
 | El clic interfiere con tu terminal | `m` apaga el ratón. |
-| macOS: "no se puede verificar al desarrollador" | `xattr -d com.apple.quarantine <ruta-del-binario>` |
+| macOS: `killed` o "no se puede verificar" | `xattr -cr <binario>` y `codesign --force --sign - <binario>` (el script de instalación ya lo hace) |
 | `go install` falla con 404 o permisos | repositorio privado: configura `GOPRIVATE` y el acceso a GitHub. |
 
 ## Desarrollo
@@ -227,6 +250,7 @@ go test ./...     # pruebas
 main.go                arranca la aplicación
 internal/kube          consultas a Kubernetes; no depende de la interfaz
 internal/tui           pantallas y componentes de Bubble Tea
+install.sh             script de instalación para macOS y Linux
 .goreleaser.yaml       cómo se construyen los binarios de cada versión
 .github/workflows      pruebas en cada push y publicación de releases
 ```
