@@ -5,7 +5,8 @@
 #   ./install.sh v1.1.0       una versión concreta
 #
 # Variables opcionales:
-#   INSTALL_DIR   dónde dejar el binario (por defecto ~/.local/bin; no requiere sudo)
+#   INSTALL_DIR     dónde dejar el binario (por defecto ~/.local/bin; no requiere sudo)
+#   NO_MODIFY_PATH  si está definida, no toca la configuración del shell (solo muestra la línea)
 set -euo pipefail
 
 REPO="contreras-wk/kubeops"
@@ -58,16 +59,29 @@ install -m 0755 "$TMP/kubeops" "$DESTINO/kubeops"
 echo "Instalado en $DESTINO/kubeops"
 
 case ":$PATH:" in
-  *":$DESTINO:"*) echo "Listo. Ejecuta: kubeops" ;;
-  *)
-    case "${SHELL:-}" in
-      */zsh) RC="~/.zshrc" ;;
-      */bash) RC="~/.bashrc" ;;
-      *) RC="el archivo de configuración de tu shell" ;;
-    esac
-    echo
-    echo "Falta un paso: $DESTINO no está en tu PATH. Agrégalo con:"
-    echo "  echo 'export PATH=\"\$PATH:$DESTINO\"' >> $RC"
-    echo "y abre una terminal nueva. Después ejecuta: kubeops"
+  *":$DESTINO:"*)
+    echo "Listo. Ejecuta: kubeops"
+    exit 0
     ;;
 esac
+
+# $DESTINO no está en el PATH: se agrega al archivo de configuración del shell
+LINEA="export PATH=\"\$PATH:$DESTINO\""
+case "${SHELL:-}" in
+  */zsh)  RC="$HOME/.zshrc" ;;
+  */bash) if [ "$OS" = darwin ]; then RC="$HOME/.bash_profile"; else RC="$HOME/.bashrc"; fi ;;
+  *)      RC="" ;;
+esac
+
+echo
+if [ -n "$RC" ] && [ -z "${NO_MODIFY_PATH:-}" ]; then
+  if ! grep -qsF "$LINEA" "$RC"; then
+    printf '\n# KubeOps\n%s\n' "$LINEA" >> "$RC"
+    echo "Se agregó $DESTINO al PATH en ${RC/#$HOME/~}"
+  fi
+  echo "Abre una terminal nueva (o ejecuta: source ${RC/#$HOME/~}) y luego: kubeops"
+else
+  echo "$DESTINO no está en tu PATH. Agrega esta línea a la configuración de tu shell:"
+  echo "  $LINEA"
+  echo "y abre una terminal nueva. Después ejecuta: kubeops"
+fi

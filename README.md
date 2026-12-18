@@ -52,8 +52,9 @@ curl -fsSL https://raw.githubusercontent.com/contreras-wk/kubeops/main/install.s
 Detecta tu sistema y arquitectura, descarga la última versión, la instala en
 `~/.local/bin` (sin `sudo`; con `INSTALL_DIR=<carpeta>` eliges otra) y, en macOS, quita la cuarentena y
 firma el binario localmente para que el sistema no lo bloquee. Para una versión concreta,
-agrega `-s v1.1.0` después de `bash`. Si `~/.local/bin` no está en tu `PATH`, el script te
-dice el comando exacto para agregarlo.
+agrega `-s v1.1.0` después de `bash`. Si `~/.local/bin` no está en tu `PATH`, el script lo
+agrega a `~/.zshrc` (o al archivo de tu shell) y te pide abrir una terminal nueva; con
+`NO_MODIFY_PATH=1` no toca ese archivo y solo muestra la línea para que la agregues tú.
 
 Si el repositorio es privado, `curl` no puede leer el script. Con la CLI de GitHub
 (`gh auth login` una sola vez):
