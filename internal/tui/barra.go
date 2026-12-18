@@ -10,8 +10,9 @@ import (
 	"github.com/contreras-wk/kubeops/internal/kube"
 )
 
-// version es la que se muestra en la barra; debe coincidir con el tag de git
-const version = "v1.1.0"
+// version es la que se muestra en la barra. Vale "dev" al compilar a mano; en
+// los releases se inyecta el tag de git con -ldflags "-X ...tui.version=v1.1.0"
+var version = "dev"
 
 // relojMsg redibuja cada segundo para que "hace 3s" avance
 type relojMsg struct{}
