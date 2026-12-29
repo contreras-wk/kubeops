@@ -238,18 +238,22 @@ func (d detalle) tabla(ancho int) []string {
 	}
 
 	// El nombre usa el espacio que dejan las demás columnas
-	nombre := max(ancho-61, 12)
-	fila := "%s%-*s %-16s %-18s %-6s %-5s %-4s %s"
+	cols := []columna{
+		{"POD", max(ancho-67, 12), false},
+		{"CONTENEDOR", 16, false},
+		{"ESTADO", 18, false},
+		{"LISTOS", 6, true},
+		{"REIN.", 5, true},
+		{"LOGS", 4, false},
+		{"EXEC", 4, false},
+		{"TÚNEL", 5, false},
+	}
 
-	lineas := []string{"", fmt.Sprintf(fila, "  ", nombre, "POD", "CONTENEDOR", "ESTADO", "LISTOS", "REIN.", "LOGS", "EXEC")}
+	lineas := []string{"", encabezado(cols, anchoCursor)}
 	for i, p := range pods {
-		marca := "  "
-		if i == d.pod {
-			marca = "> "
-		}
-		lineas = append(lineas, fmt.Sprintf(fila, marca, nombre, recortar(p.Nombre, nombre), recortar(p.Contenedor, 16),
-			recortar(p.Estado, 18), fmt.Sprintf("%d/%d", p.Listos, p.Total),
-			fmt.Sprint(p.Reinicios), "[l]", "[e]"))
+		texto := celdas(cols, p.Nombre, p.Contenedor, p.Estado,
+			fmt.Sprintf("%d/%d", p.Listos, p.Total), fmt.Sprint(p.Reinicios), "[l]", "[e]", "[t]")
+		lineas = append(lineas, filaSinPunto(i == d.pod, texto, ancho))
 	}
 	return lineas
 }
@@ -271,7 +275,7 @@ func (d detalle) lineas(ancho int) []string {
 	case "Pods":
 		return d.tabla(ancho)
 	case "Config":
-		return d.listaConfig()
+		return d.listaConfig(ancho)
 	case "Eventos":
 		return d.listaEventos()
 	case "Top":

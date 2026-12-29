@@ -145,12 +145,21 @@ func (d detalle) filaCursor() int {
 	return 4 + max(n, 1) + d.cmCursor - n
 }
 
-// listaConfig dibuja la pestaña Config con el cursor
-func (d detalle) listaConfig() []string {
+// listaConfig dibuja la pestaña Config con el mismo formato de las tablas: títulos
+// en gris y la fila elegida con el fondo de acento en todo el ancho
+func (d detalle) listaConfig(ancho int) []string {
 	lineas := d.textoSecciones(pestanas[d.tab].secciones)
 
+	// Los títulos de sección son las únicas líneas sin sangría
+	for i, l := range lineas {
+		if l != "" && !strings.HasPrefix(l, " ") {
+			lineas[i] = encabezadoGris("  " + strings.ToUpper(l))
+		}
+	}
+
 	if fila := d.filaCursor(); d.cmCursor < d.elegibles() && fila < len(lineas) {
-		lineas[fila] = "> " + strings.TrimPrefix(lineas[fila], "  ") + "  [enter: ver]"
+		texto := strings.TrimPrefix(lineas[fila], "  ") + "  [enter: ver]"
+		lineas[fila] = filaSinPunto(true, texto, ancho)
 	}
 	return lineas
 }

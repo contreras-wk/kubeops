@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // selector es una lista desplegable reutilizable
@@ -107,11 +108,13 @@ func (s selector) View(conFoco bool) string {
 		fin := min(inicio+maxVisibles, len(lista))
 
 		for i := inicio; i < fin; i++ {
-			marca := "  "
+			opcion := "  " + recortar(lista[i], 34)
 			if i == s.cursor {
-				marca = "> "
+				// Rellena hasta el borde para que el fondo cubra toda la fila
+				opcion = "> " + recortar(lista[i], 34)
+				opcion = tramo(opcion+strings.Repeat(" ", max(36-lipgloss.Width(opcion), 0)), "231", colorAcento)
 			}
-			texto += "\n" + marca + recortar(lista[i], 34)
+			texto += "\n" + opcion
 		}
 	}
 

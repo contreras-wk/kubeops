@@ -16,7 +16,7 @@ type vistaCluster struct {
 	datos    kube.Cluster
 	cargando bool
 	err      error
-	inicio   int // primer nodo visible
+	cursor   int // nodo elegido
 	ronda    int // ciclo de refresco vigente
 }
 
@@ -72,9 +72,9 @@ func (m model) teclaCluster(tecla tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc", "n":
 		m.cluster.abierta = false
 	case "up", "k":
-		m.cluster.inicio = max(m.cluster.inicio-1, 0)
+		m.cluster.cursor = max(m.cluster.cursor-1, 0)
 	case "down", "j":
-		m.cluster.inicio = min(m.cluster.inicio+1, max(len(m.cluster.datos.Nodos)-1, 0))
+		m.cluster.cursor = min(m.cluster.cursor+1, max(len(m.cluster.datos.Nodos)-1, 0))
 	}
 	return m, nil
 }
@@ -89,8 +89,8 @@ func porcentaje(uso, capacidad int64) string {
 
 func (m model) vistaDelCluster() string {
 	c := m.cluster
-	titulo := "KubeOps · Cluster " + m.kube.Contexto
-	pie := "↑/↓: desplazar · esc: volver · ctrl+c: salir"
+	titulo := tituloSeccion(" Cluster "+m.kube.Contexto+" ", true)
+	pie := "↑/↓: mover · esc: volver · ctrl+c: salir"
 
 	switch {
 	case c.cargando:
@@ -121,20 +121,28 @@ func (m model) vistaDelCluster() string {
 
 	// El nombre usa lo que dejan libre las demás columnas
 	util := m.ancho - 4
-	nombre := max(util-96, 16)
-	columnas := "%-*s %-18s %-14s %-5s %-9s "
-	lineas = append(lineas, "", "  "+fmt.Sprintf(columnas, nombre, "NOMBRE", "ESTADO", "ROLES", "EDAD", "VERSIÓN")+
-		fmt.Sprintf("%-20s %s", "CPU", "MEMORIA"))
+	cols := []columna{
+		{"NOMBRE", max(util-110, 16), false},
+		{"IP", 15, false},
+		{"ESTADO", 18, false},
+		{"ROLES", 14, false},
+		{"EDAD", 5, false},
+		{"VERSIÓN", 9, false},
+		{"CPU", 20, false},
+		{"MEMORIA", 20, false},
+	}
+	lineas = append(lineas, "", encabezado(cols, anchoCursor))
 
 	// Se restan el marco y las dos líneas del pie
 	filas := max(m.alto-4-len(lineas), 1)
-	inicio := min(c.inicio, max(len(c.datos.Nodos)-filas, 0))
+	cursor := min(c.cursor, max(len(c.datos.Nodos)-1, 0))
+	inicio := max(cursor-filas+1, 0)
 
-	for _, n := range c.datos.Nodos[inicio:min(inicio+filas, len(c.datos.Nodos))] {
-		fila := fmt.Sprintf(columnas, nombre, recortar(n.Nombre, nombre), recortar(n.Estado, 18),
-			recortar(n.Roles, 14), n.Edad, n.Version) +
-			porcentaje(n.Uso.CPU, n.Capacidad.CPU) + " " + porcentaje(n.Uso.Memoria, n.Capacidad.Memoria)
-		lineas = append(lineas, punto(n.Salud)+" "+recortar(fila, max(util-2, 10)))
+	for i := inicio; i < min(inicio+filas, len(c.datos.Nodos)); i++ {
+		n := c.datos.Nodos[i]
+		texto := celdas(cols, n.Nombre, n.IP, n.Estado, n.Roles, n.Edad, n.Version,
+			porcentaje(n.Uso.CPU, n.Capacidad.CPU), porcentaje(n.Uso.Memoria, n.Capacidad.Memoria))
+		lineas = append(lineas, recortar(filaSinPunto(i == cursor, texto, util), util))
 	}
 
 	return strings.Join(append(lineas, "", pie), "\n")

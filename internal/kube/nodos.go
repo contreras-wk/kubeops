@@ -17,6 +17,7 @@ import (
 // Nodo es una fila de la tabla de nodos
 type Nodo struct {
 	Nombre  string
+	IP      string // la interna; si no tiene, la externa
 	Estado  string
 	Salud   Salud
 	Roles   string
@@ -98,6 +99,18 @@ func usoNodos(datos []byte) (map[string]Uso, error) {
 	return usos, nil
 }
 
+// direccionNodo elige la IP interna del nodo y, si no hay, la externa
+func direccionNodo(direcciones []corev1.NodeAddress) string {
+	for _, tipo := range []corev1.NodeAddressType{corev1.NodeInternalIP, corev1.NodeExternalIP} {
+		for _, d := range direcciones {
+			if d.Type == tipo {
+				return d.Address
+			}
+		}
+	}
+	return "-"
+}
+
 func nuevoNodo(n corev1.Node) Nodo {
 	nodo := Nodo{
 		Nombre:  n.Name,
@@ -108,6 +121,8 @@ func nuevoNodo(n corev1.Node) Nodo {
 			Memoria: n.Status.Allocatable.Memory().Value(),
 		},
 	}
+
+	nodo.IP = direccionNodo(n.Status.Addresses)
 
 	// Los roles vienen como etiquetas: node-role.kubernetes.io/<rol>
 	var roles []string

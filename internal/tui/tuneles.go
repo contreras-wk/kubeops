@@ -175,7 +175,7 @@ func (m model) vistaDeTuneles() string {
 		return s + "\n\nenter: abrir · esc: cancelar"
 	}
 
-	lineas := []string{fmt.Sprintf("KubeOps · Port-forward (%d)", len(v.activos)), ""}
+	lineas := []string{tituloSeccion(fmt.Sprintf(" Port-forward (%d) ", len(v.activos)), true), ""}
 	if len(v.activos) == 0 {
 		lineas = append(lineas, "No hay túneles. En la pestaña Pods, presiona t sobre un pod.")
 	}
@@ -183,17 +183,14 @@ func (m model) vistaDeTuneles() string {
 	filas := max(m.alto-6, 1)
 	inicio := max(v.cursor-filas+1, 0)
 	for i := inicio; i < min(inicio+filas, len(v.activos)); i++ {
-		a, marca := v.activos[i], " "
-		if i == v.cursor {
-			marca = ">"
-		}
+		a := v.activos[i]
 		estado, salud := a.estado, kube.Mal
 		if estado == "" {
 			estado, salud = "activo", kube.Bien
 		}
 		texto := fmt.Sprintf("localhost:%-5d → %d  %s/%s/%s  %s",
 			a.tunel.Local, a.tunel.Remoto, a.contexto, a.namespace, a.pod, estado)
-		lineas = append(lineas, marca+" "+punto(salud)+" "+recortar(texto, max(m.ancho-8, 20)))
+		lineas = append(lineas, filaTabla(i == v.cursor, salud, recortar(texto, max(m.ancho-8, 20)), max(m.ancho-4, 24)))
 	}
 
 	lineas = append(lineas, "", "d: cerrar túnel · esc: volver (siguen abiertos) · ctrl+c: salir")
